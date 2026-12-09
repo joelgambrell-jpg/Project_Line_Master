@@ -661,6 +661,7 @@
       snapOn: true,
 
       poolHidden: false,
+      propertiesHidden: false,
 
       saveTimer: null,
 
@@ -820,7 +821,7 @@
               data-tool="select"
               title="Select and move"
             >
-              Pointer
+              Select
             </button>
 
             <button
@@ -885,7 +886,7 @@
 
           <details class="more-menu">
             <summary class="btn tool">
-              Arrange ▾
+              More tools ▾
             </summary>
 
             <div class="menu-panel">
@@ -1156,11 +1157,12 @@
                   class="small-link"
                   data-action="show-pool"
                 >
-                  Equipment Pool
+                  Equipment
                 </button>
 
+                <button type="button" class="small-link" data-action="toggle-properties" aria-expanded="true">Hide details</button>
                 <span data-role="canvas-hint">
-                  Drag blank space to move around. Scroll to zoom. Select equipment to edit.
+                  Drag to pan · Scroll to zoom
                 </span>
 
                 <span data-role="zoom-label">
@@ -1174,9 +1176,7 @@
           <input type="search" data-role="quick-search" placeholder="Find equipment by ID or type" aria-label="Find equipment">
           <select data-role="quick-result" aria-label="Choose equipment"><option value="">Choose equipment</option></select>
           <button type="button" data-action="quick-find" class="btn tool">Find</button>
-          <button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Upstream</button>
-          <button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Downstream</button>
-          <button type="button" data-action="trace-clear" class="btn tool">Clear trace</button>
+          <details class="c2-trace-menu"><summary class="btn tool">Trace connections</summary><div class="c2-trace-options"><button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Toward source</button><button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Toward loads</button><button type="button" data-action="trace-clear" class="btn tool">Clear trace</button></div></details>
           <span data-role="trace-status" aria-live="polite"></span>
         </div>
         <div
@@ -1697,6 +1697,7 @@
       addListener(instance, quickSearch, "keydown", event => { if(event.key === "Enter"){event.preventDefault();quickFind(instance);} });
     }
     if (quickResult) addListener(instance, quickResult, "change", () => { if(quickResult.value) quickFind(instance); });
+    bindAction(instance,"toggle-properties",()=>{instance.propertiesHidden=!instance.propertiesHidden;const w=instance.elements.workspace;if(w)w.classList.toggle("c2-details-hidden",instance.propertiesHidden);const b=queryAction(root,"toggle-properties");if(b){b.textContent=instance.propertiesHidden?"Show details":"Hide details";b.setAttribute("aria-expanded",String(!instance.propertiesHidden));}requestAnimationFrame(()=>applyTransform(instance));});
     bindAction(instance,"quick-find",()=>quickFind(instance));
     bindAction(instance,"trace-up",()=>traceEquipment(instance,"upstream"));
     bindAction(instance,"trace-down",()=>traceEquipment(instance,"downstream"));
@@ -5353,6 +5354,8 @@
       "transform"
     );
 
+    elements.component?.classList.toggle("c2-zoom-overview",instance.transform.scale<0.38);
+    elements.component?.classList.toggle("c2-zoom-medium",instance.transform.scale>=0.38&&instance.transform.scale<0.75);
     updateMiniViewport(instance);
     elements.zoomLabels.forEach(
       function updateZoomLabel(label) {
@@ -6077,7 +6080,7 @@
   function traceEquipment(instance,direction){
     const selected=instance.selection.find(s=>s.kind==="node");
     const result=queryRole(instance.root,"quick-result");
-    const id=String(result?.value||selected?.id||"");
+    const id=String(selected?.id||result?.value||"");
     if(!id||!instance.state.nodes.some(n=>String(n.id)===id)){showToast(instance,"Select equipment or use Find first.");return;}
     if(instance.state.collapsed){showToast(instance,"Expand phases before tracing equipment.");return;}
     const nodes=new Set([id]), edges=new Set(), adjacency=new Map();
@@ -6090,7 +6093,7 @@
     const t=instance.trace;
     for(const el of queryAll(instance.root,"[data-equipment-id]")){el.classList.toggle("c2-trace-node",!!t&&t.nodes.has(el.dataset.equipmentId));el.classList.toggle("c2-trace-dim",!!t&&!t.nodes.has(el.dataset.equipmentId));el.classList.toggle("c2-trace-origin",!!t&&t.id===el.dataset.equipmentId);}
     for(const el of queryAll(instance.root,"[data-connection-id]")){el.classList.toggle("c2-trace-edge",!!t&&t.edges.has(el.dataset.connectionId));el.classList.toggle("c2-trace-dim",!!t&&!t.edges.has(el.dataset.connectionId));}
-    const status=queryRole(instance.root,"trace-status");if(status)status.textContent=t?`${t.id}: ${t.nodes.size-1} ${t.direction} · modeled connections only`:"";
+    const status=queryRole(instance.root,"trace-status");if(status)status.textContent=t?`${t.id}: ${t.nodes.size-1} ${t.direction==="upstream"?"toward source":"toward loads"} · modeled connections only`:"";
   }
   function updateMiniViewport(instance){
     const b=instance.miniBounds,m=instance.elements.miniMap,r=m?.querySelector(".c2-mini-viewport"),svg=instance.elements.svg;
