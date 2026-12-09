@@ -16,12 +16,8 @@ body.nx-equipment-open{overflow:hidden}
 .nx-equipment-body dl{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,3fr);gap:8px;margin:8px 0}
 .nx-equipment-body dd{margin:0;overflow-wrap:anywhere}
 .nx-equipment-body pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:inherit}
-.nx-equipment-open .nx-loto-equipment-panel,.nx-equipment-open .nx-loto-guide,.nx-equipment-open .nx-loto-history-sheet{visibility:hidden!important}
 @media(max-width:600px){.nx-equipment-body dl{grid-template-columns:1fr}.nx-equipment-body dt{font-weight:bold}}
 /* The inspector replaces the legacy equipment drawer without reserving space. */
-body.nx-equipment-popout-enabled .nx-loto-equipment-panel{display:none!important}
-body.nx-equipment-popout-enabled[data-nexus-layer="loto"] .one-line-host{margin-right:0!important;margin-bottom:0!important}
-body.nx-equipment-popout-enabled .nx-loto-guide:not([data-guided-active="true"]){display:none!important}
 @media(max-height:600px){.nx-equipment-dialog>header{padding:10px 16px}.nx-equipment-notice{font-size:12px;padding:8px 16px}.nx-equipment-dialog>footer{padding:8px 16px}}
 
 /* Safari resolves percentage-height SVGs to their intrinsic 150px height
