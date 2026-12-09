@@ -628,6 +628,8 @@
       visibleFilter: "all",
 
       selection: [],
+      trace: null,
+      miniBounds: null,
 
       history: [],
 
@@ -1158,7 +1160,7 @@
                 </button>
 
                 <span data-role="canvas-hint">
-                  Drag from the pool. Double-click equipment to open it.
+                  Drag blank space to move around. Scroll to zoom. Select equipment to edit.
                 </span>
 
                 <span data-role="zoom-label">
@@ -1168,6 +1170,15 @@
             `
         }
 
+        <div class="c2-navigation" data-role="quick-navigation">
+          <input type="search" data-role="quick-search" placeholder="Find equipment by ID or type" aria-label="Find equipment">
+          <select data-role="quick-result" aria-label="Choose equipment"><option value="">Choose equipment</option></select>
+          <button type="button" data-action="quick-find" class="btn tool">Find</button>
+          <button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Upstream</button>
+          <button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Downstream</button>
+          <button type="button" data-action="trace-clear" class="btn tool">Clear trace</button>
+          <span data-role="trace-status" aria-live="polite"></span>
+        </div>
         <div
           class="canvas-viewport"
           data-role="viewport"
@@ -1679,6 +1690,21 @@
       redo(instance);
     });
 
+    const quickSearch = queryRole(root, "quick-search");
+    const quickResult = queryRole(root, "quick-result");
+    if (quickSearch) {
+      addListener(instance, quickSearch, "input", () => refreshQuickSearch(instance));
+      addListener(instance, quickSearch, "keydown", event => { if(event.key === "Enter"){event.preventDefault();quickFind(instance);} });
+    }
+    if (quickResult) addListener(instance, quickResult, "change", () => { if(quickResult.value) quickFind(instance); });
+    bindAction(instance,"quick-find",()=>quickFind(instance));
+    bindAction(instance,"trace-up",()=>traceEquipment(instance,"upstream"));
+    bindAction(instance,"trace-down",()=>traceEquipment(instance,"downstream"));
+    bindAction(instance,"trace-clear",()=>{instance.trace=null;applyTrace(instance);});
+    if(elements.miniMap){
+      addListener(instance,elements.miniMap,"pointerdown",event=>{if(event.button!==0)return;event.preventDefault();elements.miniMap.setPointerCapture?.(event.pointerId);moveFromMiniMap(instance,event);});
+      addListener(instance,elements.miniMap,"pointermove",event=>{if(elements.miniMap.hasPointerCapture?.(event.pointerId))moveFromMiniMap(instance,event);});
+    }
     bindAction(instance, "fit", function handleFit() {
       fitDiagramInstance(instance);
     });
@@ -2290,6 +2316,7 @@
   // ==============================================================
 
   function loadDiagram(instance, diagramId) {
+    instance.trace = null;
     instance.diagramId = diagramId || "overall";
 
     const savedLayout = storageLoad(instance);
@@ -2661,6 +2688,8 @@
     applyTransform(instance);
     updateStatus(instance);
     renderMiniMap(instance);
+    refreshQuickSearch(instance);
+    applyTrace(instance);
     updateCollapseButton(instance);
     updateUndoRedoButtons(instance);
   }
@@ -3032,6 +3061,7 @@
           ];
 
           render(instance);
+          fitEquipmentInstance(instance,[equipmentId]);
         }
       );
 
@@ -3230,6 +3260,7 @@
             ")"
         });
 
+        group.dataset.equipmentId = String(node.id);
         drawNodeBody(group, node, equipment);
 
         if (canEdit(instance)) {
@@ -3673,6 +3704,7 @@
           d: createPathData(points)
         });
 
+        path.dataset.connectionId = String(connection.id);
         if (connection.arrow) {
           path.setAttribute(
             "marker-end",
@@ -5321,6 +5353,7 @@
       "transform"
     );
 
+    updateMiniViewport(instance);
     elements.zoomLabels.forEach(
       function updateZoomLabel(label) {
         label.textContent =
@@ -5631,7 +5664,7 @@
     }
 
     const onObject = event.target && event.target.closest &&
-      event.target.closest(".node,.zone,.label,.connection,.port,.resize-handle,.bend-handle");
+      event.target.closest(".node,.zone,.label-item,.connection,.port,.resize-handle,.bend-handle");
     if (instance.touchPointers.size === 1 && (instance.mode === "view" ||
         (instance.tool === "select" && !onObject))) {
       instance.pan = {
@@ -5789,7 +5822,7 @@
     // Drag the blank drawing surface in either mode; keep primary-button
     // editing on equipment, zones, labels, connections and their handles.
     const onObject = event.target && event.target.closest &&
-      event.target.closest(".node,.zone,.label,.connection,.port,.resize-handle,.bend-handle");
+      event.target.closest(".node,.zone,.label-item,.connection,.port,.resize-handle,.bend-handle");
     const shouldPan =
       (event.button === 0 && (instance.mode === "view" ||
         (instance.tool === "select" && !onObject))) ||
@@ -5938,6 +5971,7 @@
     }
 
     miniMap.innerHTML = "";
+    instance.miniBounds = null;
 
     miniMap.appendChild(
       createSvgElement("rect", {
@@ -5990,6 +6024,7 @@
       140 / Math.max(1, maximumY - minimumY)
     );
 
+    instance.miniBounds = {x:minimumX,y:minimumY,scale};
     instance.state.nodes.forEach(
       function renderMiniMapNode(node) {
         const equipment = getEquipment(
@@ -6014,6 +6049,58 @@
         );
       }
     );
+    miniMap.appendChild(createSvgElement("rect",{class:"c2-mini-viewport",fill:"none",stroke:"#fff","stroke-width":1.5,"pointer-events":"none"}));
+    updateMiniViewport(instance);
+  }
+
+  // Quick navigation uses current modeled equipment and does not change saved topology.
+  function refreshQuickSearch(instance){
+    const input=queryRole(instance.root,"quick-search"), result=queryRole(instance.root,"quick-result");
+    if(!input||!result)return;
+    const previous=result.value, term=input.value.trim().toLowerCase();
+    const allowed=getVisibleEquipmentIds(instance);
+    const entries=instance.state.nodes.filter(n=>allowed.has(String(n.id))).map(n=>({id:String(n.id),type:getEquipmentType(getEquipment(instance,n.id)||{})})).filter(n=>(n.id+" "+n.type).toLowerCase().includes(term));
+    result.replaceChildren(new Option(entries.length?"Choose equipment":"No matching equipment",""));
+    for(const n of entries)result.add(new Option(n.id+" — "+n.type,n.id));
+    if(entries.some(n=>n.id===previous))result.value=previous;
+    else if(entries.length===1)result.value=entries[0].id;
+  }
+  function quickFind(instance){
+    const result=queryRole(instance.root,"quick-result");
+    if(!result)return;
+    const id=result.value || (result.options.length===2?result.options[1].value:"");
+    if(!id){showToast(instance,"Choose matching equipment first.");return;}
+    if(instance.state.collapsed){showToast(instance,"Expand phases before finding individual equipment.");return;}
+    instance.selection=[{kind:"node",id}];
+    render(instance);fitEquipmentInstance(instance,[id]);
+  }
+  function traceEquipment(instance,direction){
+    const selected=instance.selection.find(s=>s.kind==="node");
+    const result=queryRole(instance.root,"quick-result");
+    const id=String(result?.value||selected?.id||"");
+    if(!id||!instance.state.nodes.some(n=>String(n.id)===id)){showToast(instance,"Select equipment or use Find first.");return;}
+    if(instance.state.collapsed){showToast(instance,"Expand phases before tracing equipment.");return;}
+    const nodes=new Set([id]), edges=new Set(), adjacency=new Map();
+    const valid=new Set(instance.state.nodes.map(n=>String(n.id)));
+    for(const c of instance.state.connections){const from=String(c.from),to=String(c.to);if(!valid.has(from)||!valid.has(to))continue;const key=direction==="upstream"?to:from;const next=direction==="upstream"?from:to;if(!adjacency.has(key))adjacency.set(key,[]);adjacency.get(key).push({id:String(c.id),next});}
+    const queue=[id];for(let i=0;i<queue.length;i++)for(const edge of adjacency.get(queue[i])||[]){edges.add(edge.id);if(!nodes.has(edge.next)){nodes.add(edge.next);queue.push(edge.next);}}
+    instance.trace={id,direction,nodes,edges};applyTrace(instance);
+  }
+  function applyTrace(instance){
+    const t=instance.trace;
+    for(const el of queryAll(instance.root,"[data-equipment-id]")){el.classList.toggle("c2-trace-node",!!t&&t.nodes.has(el.dataset.equipmentId));el.classList.toggle("c2-trace-dim",!!t&&!t.nodes.has(el.dataset.equipmentId));el.classList.toggle("c2-trace-origin",!!t&&t.id===el.dataset.equipmentId);}
+    for(const el of queryAll(instance.root,"[data-connection-id]")){el.classList.toggle("c2-trace-edge",!!t&&t.edges.has(el.dataset.connectionId));el.classList.toggle("c2-trace-dim",!!t&&!t.edges.has(el.dataset.connectionId));}
+    const status=queryRole(instance.root,"trace-status");if(status)status.textContent=t?`${t.id}: ${t.nodes.size-1} ${t.direction} · modeled connections only`:"";
+  }
+  function updateMiniViewport(instance){
+    const b=instance.miniBounds,m=instance.elements.miniMap,r=m?.querySelector(".c2-mini-viewport"),svg=instance.elements.svg;
+    if(!b||!r||!svg)return;const t=instance.transform;
+    for(const [k,v] of Object.entries({x:15+(-t.x/t.scale-b.x)*b.scale,y:15+(-t.y/t.scale-b.y)*b.scale,width:svg.clientWidth/t.scale*b.scale,height:svg.clientHeight/t.scale*b.scale}))r.setAttribute(k,v);
+  }
+  function moveFromMiniMap(instance,event){
+    const b=instance.miniBounds,m=instance.elements.miniMap,svg=instance.elements.svg;if(!b||!m||!svg)return;
+    const matrix=m.getScreenCTM();if(!matrix)return;const p=m.createSVGPoint();p.x=event.clientX;p.y=event.clientY;const q=p.matrixTransform(matrix.inverse());
+    const x=b.x+(q.x-15)/b.scale,y=b.y+(q.y-15)/b.scale,t=instance.transform;t.x=svg.clientWidth/2-x*t.scale;t.y=svg.clientHeight/2-y*t.scale;applyTransform(instance);
   }
 
   // ==============================================================
