@@ -939,3 +939,6 @@ svg[data-role="diagram-svg"] {
   body.one-line-standalone-page .control-strip { max-width: 100%; overflow-x: auto; }
 }
 
+
+/* C² Quality header branding */
+.brand .c2-quality-wordmark{display:block;width:100%;max-width:220px;height:58px;object-fit:contain;object-position:left center;}
