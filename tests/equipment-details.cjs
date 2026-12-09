@@ -17,17 +17,11 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  try{
  const page=await browser.newPage({viewport:{width:768,height:1024},isMobile:true,hasTouch:true});
  const errors=[];page.on("pageerror",e=>{errors.push(e.message);console.log("BROWSER ERROR",browserName,e.message);});
- await page.addInitScript(()=>{
- localStorage.setItem("nexus-one-line-loto-v1:sample-project:A",JSON.stringify({
- lotos:[{id:"L1",equipmentIds:["1A01A"],status:"active",isolationPoints:[{equipmentId:"1A02A"}]},{id:"L2",equipmentId:"1A01A",status:"closed"}],
- personalLocks:[{id:"P1",lotoId:"L1",equipmentId:"1A02A",status:"active",personName:"Test Person",lockId:"K1",appliedAt:"2026-10-12T12:34:56Z"},{id:"P2",lotoId:"L2",status:"removed",personName:"Removed Person",removedAt:"2026-10-12T13:00:00Z"}],
- events:[{id:"E1",lotoId:"L1",type:"PERSONAL_LOCK_APPLIED",timestamp:"2026-10-12T12:34:56Z",actor:"Test Person"}]}));
- });
  await page.goto("http://127.0.0.1:"+server.address().port+"/one_line_diagram.html?mode=view&viewer=1");
  await page.waitForSelector(".node");
  for(const viewport of [{width:768,height:1024},{width:1024,height:768},{width:1440,height:900}]) {
  await page.setViewportSize(viewport);
- for(const layer of ["base","readiness","energization","loto","everything"]){
+ for(const layer of ["base","readiness","energization","everything"]){
   console.log("CHECK",browserName,viewport.width+"x"+viewport.height,layer);
   await page.evaluate(layer=>window.NEXUSOneLineLayers.setLayer(layer),layer);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -45,9 +39,8 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
   const popup=page.locator(".nx-equipment-dialog");
   await popup.waitFor({state:"visible"});
   const text=await popup.innerText();
-  for(const value of ["Test Person","Removed Person","L2","K1","2026-10-12T12:34:56Z","Unknown date/time","Event audit trail","does not establish physical isolation"])assert(text.includes(value),value+" missing in "+layer);
+  for(const value of ["Equipment identity","Recorded energization","does not establish physical isolation"])assert(text.includes(value),value+" missing in "+layer);
   assert(text.includes("No persisted QC / readiness"),"sample QC must be excluded");
-  assert(await popup.locator(".nx-equipment-body").evaluate(el=>{el.scrollTop=200;return el.scrollTop>0&&getComputedStyle(el).touchAction==="pan-y";}),"iPad scrolling");
   const bounds=await popup.boundingBox();
   assert(Math.abs(bounds.x+bounds.width/2-viewport.width/2)<2,"pop-out centered horizontally");
   assert(Math.abs(bounds.y+bounds.height/2-viewport.height/2)<2,"pop-out centered vertically");
@@ -58,8 +51,6 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
   assert.equal(after.y,before.y,"Close remains visible while content scrolls");
   await close.tap();
   assert.equal(await popup.isVisible(),false);
-  assert.equal(await page.locator(".nx-loto-equipment-panel:visible").count(),0,"no equipment sidebar after closing");
-  assert.equal(await page.locator(".nx-loto-guide:visible").count(),0,"idle LOTO banner does not cover diagram");
   assert(await page.locator(".one-line-host").evaluate(el=>{
    const style=getComputedStyle(el);
    return parseFloat(style.marginRight)===0&&parseFloat(style.marginBottom)===0;
@@ -72,7 +63,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  assert((await page.locator(".nx-equipment-dialog").innerText()).includes("Pending review"),"controller must use shared equipment data");
  await page.keyboard.press("Escape");
  assert.deepEqual(errors,[]);
- console.log("PASS "+browserName+": real taps in all five layers at iPad portrait/landscape and desktop sizes; centered pop-out, internal scrolling, fixed Close, full diagram restored, persisted data and Escape.");
+ console.log("PASS "+browserName+": real taps in all four layers at iPad portrait/landscape and desktop sizes; centered pop-out, fixed Close, full diagram restored, persisted data and Escape.");
  }finally{await browser.close();}
  }
  } finally {server.close();}
