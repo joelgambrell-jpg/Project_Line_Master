@@ -74,7 +74,7 @@ function install() {
  // Equipment details must win over the legacy side panel on a normal tap.
  document.addEventListener("click",e=>{
   const node=e.target.closest&&e.target.closest(".nexus-one-line .node");
-  if(!node || e.target.closest(".nx-loto-svg-lock,.nx-loto-issue-marker"))return;
+  if(!node)return;
   const id=String(node.querySelector(".id")?.textContent||"").trim();
   if(!id)return;
   try{open({equipmentId:id});}catch(error){console.error("[NEXUS] Equipment pop-out click failed",error);}
