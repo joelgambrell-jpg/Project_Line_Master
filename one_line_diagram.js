@@ -3276,8 +3276,7 @@
             // Open the inspector before selectItem() rebuilds the SVG node.
             // The previous order removed the clicked element during its click event.
             const isTap = !equipmentPointer || Math.hypot(event.clientX-equipmentPointer.x,event.clientY-equipmentPointer.y) < 8;
-            if (!event.shiftKey && !event.ctrlKey && !event.metaKey && isTap &&
-                !window.NEXUS_LOTO_POINT_SELECTION_ACTIVE) {
+            if (!event.shiftKey && !event.ctrlKey && !event.metaKey && isTap) {
               showEquipmentDetails(instance, node.id);
             }
             selectItem(instance, "node", node.id, event);
@@ -5790,7 +5789,7 @@
 
   function startPan(instance, event) {
     // Empty canvas can be dragged with the primary mouse button in Edit
-    // and LOTO views; equipment still uses its own drag handler.
+    // view; equipment still uses its own drag handler.
     const onEquipment = !!(event.target && event.target.closest &&
       event.target.closest(".node,.label,.zone,.connection,[data-tool]"));
     const shouldPan =
