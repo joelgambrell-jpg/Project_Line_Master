@@ -7,12 +7,12 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
 
-  <title>NEXUS One-Line Diagram</title>
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261014" />
+  <title>C² Quality One-Line Diagram</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261209-c2" />
 
-  <link rel="stylesheet" href="one_line_diagram.css?v=20261209-beta-clean" />
+  <link rel="stylesheet" href="one_line_diagram.css?v=20261209-c2" />
   <link rel="stylesheet" href="one_line_readiness.css?v=3" />
-  <link rel="stylesheet" href="one_line_field_compact.css?v=4" />
+  <link rel="stylesheet" href="one_line_field_compact.css?v=20261209-c2" />
   <link rel="stylesheet" href="one_line_unplaced_pool.css?v=1" />
   <link rel="stylesheet" href="one_line_layers.css?v=20261209-beta-clean" />
   <link rel="stylesheet" href="one_line_breakers.css?v=1" />
@@ -23,7 +23,7 @@
   <main
     id="oneLineWorkspaceHost"
     class="one-line-host"
-    aria-label="NEXUS One-Line Diagram"
+    aria-label="C² Quality One-Line Diagram"
   >
     <section
       id="oneLineLoadingState"
@@ -31,7 +31,7 @@
       role="status"
       aria-live="polite"
     >
-      <h1>NEXUS One-Line Workspace</h1>
+      <h1>C² Quality One-Line Workspace</h1>
       <p>Loading the diagram editor...</p>
     </section>
   </main>
@@ -67,11 +67,11 @@
 </script>
 <script src="one_line_firebase_adapter.js?v=1"></script>
 -->
-<script src="one_line_diagram.js?v=20261209-pan1"></script>
+<script src="one_line_diagram.js?v=20261209-c2"></script>
 <script src="one_line_equipment_details.js?v=20261209-beta-clean"></script>
 <script src="one_line_readiness.js?v=3"></script>
 <script src="one_line_readiness_hotfix.js?v=3"></script>
-<script src="one_line_display_identity.js?v=4"></script>
+<script src="one_line_display_identity.js?v=20261209-c2"></script>
 <script src="one_line_unplaced_pool.js?v=1"></script>
 <script src="one_line_layers.js?v=20261209-beta-clean"></script>
 <script src="one_line_filters.js?v=1"></script>
@@ -85,7 +85,7 @@
         const host = document.getElementById("oneLineWorkspaceHost");
 
         if (error) {
-          console.error("[NEXUS One-Line] Startup failure:", error);
+          console.error("[C² Quality One-Line] Startup failure:", error);
         }
 
         if (!host) return;
@@ -132,11 +132,11 @@
 
         document.body.classList.toggle("one-line-viewer-page", requestedMode === "view");
         document.title = requestedMode === "view"
-          ? "NEXUS One-Line Viewer"
-          : "NEXUS One-Line Workspace";
+          ? "C² Quality One-Line Viewer"
+          : "C² Quality One-Line Workspace";
 
         if (!host) {
-          console.error("[NEXUS One-Line] Workspace host was not found.");
+          console.error("[C² Quality One-Line] Workspace host was not found.");
           return;
         }
 
@@ -216,7 +216,7 @@
               }
 
               if (!equipmentId) {
-                console.warn("[NEXUS One-Line] No equipment ID was provided.");
+                console.warn("[C² Quality One-Line] No equipment ID was provided.");
                 return;
               }
 
@@ -229,11 +229,11 @@
             },
 
             onSave: function handleDiagramSave(saveResult) {
-              console.info("[NEXUS One-Line] Diagram saved.", saveResult);
+              console.info("[C² Quality One-Line] Diagram saved.", saveResult);
             },
 
             onError: function handleDiagramError(error) {
-              console.error("[NEXUS One-Line] Component error:", error);
+              console.error("[C² Quality One-Line] Component error:", error);
             }
           };
 
@@ -264,7 +264,7 @@
             loadingState.remove();
           }
 
-          console.info("[NEXUS One-Line] Workspace mounted successfully.");
+          console.info("[C² Quality One-Line] Workspace mounted successfully.");
         } catch (error) {
           showStartupFailure("The One-Line workspace could not start.", error);
         }
