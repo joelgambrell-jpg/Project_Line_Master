@@ -67,7 +67,7 @@
     banner.className = "nx-display-identity";
     banner.setAttribute("aria-label", "Building and diagram identification");
     banner.innerHTML = [
-      '<div class="nx-display-brand" aria-label="NEXUS"><span class="nx-brand-ne">NE</span><span class="nx-brand-x">X</span><span class="nx-brand-us">US</span></div>',
+      '<div class="nx-display-brand" aria-label="C² Quality"><img class="c2-quality-wordmark" src="./c2-quality-logo.svg?v=1" alt="C² QUALITY"></div>',
       '<div class="nx-display-building">',
       '<strong>' + identity.buildingLabel + "</strong>",
       '<i aria-hidden="true"></i>',
