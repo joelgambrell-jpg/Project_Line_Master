@@ -5612,8 +5612,8 @@
    * The zoom is centered on the live midpoint between the fingers, so
    * the part of the one-line being inspected stays under the user's hand.
    *
-   * Edit mode intentionally reserves a single touch for selecting and
-   * moving equipment. Two-finger navigation remains available there.
+   * In edit mode a single touch on blank canvas pans; equipment retains
+   * its editing gesture. Two-finger navigation works in both modes.
    */
   function handleGesturePointerDown(instance, event) {
     if (event.pointerType !== "touch") {
@@ -5636,7 +5636,10 @@
       }
     }
 
-    if (instance.touchPointers.size === 1 && instance.mode === "view" && instance.viewerOnly) {
+    const onObject = event.target && event.target.closest &&
+      event.target.closest(".node,.zone,.label,.connection,.port,.resize-handle,.bend-handle");
+    if (instance.touchPointers.size === 1 && (instance.mode === "view" ||
+        (instance.tool === "select" && !onObject))) {
       instance.pan = {
         startX: event.clientX,
         startY: event.clientY,
@@ -5646,7 +5649,7 @@
       };
     }
 
-    if (instance.touchPointers.size >= 2 && instance.viewerOnly) {
+    if (instance.touchPointers.size >= 2) {
       event.preventDefault();
       event.stopPropagation();
 
@@ -5681,7 +5684,6 @@
   function handleGesturePointerMove(instance, event) {
     if (
       event.pointerType !== "touch" ||
-      !instance.viewerOnly ||
       !instance.touchPointers.has(event.pointerId)
     ) {
       return;
@@ -5727,7 +5729,6 @@
     }
 
     if (
-      instance.mode === "view" &&
       instance.pan &&
       instance.pan.touch
     ) {
@@ -5741,6 +5742,7 @@
       return;
     }
 
+    const wasPinching = !!instance.pinch;
     instance.touchPointers.delete(event.pointerId);
 
     if (instance.touchPointers.size < 2) {
@@ -5754,7 +5756,7 @@
 
     /* After a pinch ends with one finger still down, begin a fresh
      * one-finger pan from that finger instead of causing a jump. */
-    if (instance.mode === "view" && instance.touchPointers.size === 1) {
+    if (instance.touchPointers.size === 1 && (instance.mode === "view" || wasPinching)) {
       const remaining = Array.from(instance.touchPointers.values())[0];
 
       instance.pan = {
@@ -5790,8 +5792,13 @@
   }
 
   function startPan(instance, event) {
+    // Drag the blank drawing surface in either mode; keep primary-button
+    // editing on equipment, zones, labels, connections and their handles.
+    const onObject = event.target && event.target.closest &&
+      event.target.closest(".node,.zone,.label,.connection,.port,.resize-handle,.bend-handle");
     const shouldPan =
-      instance.mode === "view" ||
+      (event.button === 0 && (instance.mode === "view" ||
+        (instance.tool === "select" && !onObject))) ||
       event.button === 1 ||
       event.button === 2 ||
       event.shiftKey;
