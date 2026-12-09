@@ -942,3 +942,16 @@ svg[data-role="diagram-svg"] {
 
 /* C² Quality header branding */
 .brand .c2-quality-wordmark{display:block;width:100%;max-width:220px;height:58px;object-fit:contain;object-position:left center;}
+
+/* Simple diagram navigation: keep the canvas and existing drawing tools intact. */
+.c2-navigation{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px;background:#17191d;color:#f2f4f8;border-bottom:1px solid #3d4249;flex:none}
+.c2-navigation input,.c2-navigation select{min-width:0;max-width:100%;flex:1 1 155px;background:#101216;color:#f2f4f8;border:1px solid #555c66;border-radius:5px;padding:7px;font-size:12px;min-height:34px}
+.c2-navigation .btn{min-height:34px;padding:6px 10px;font-size:12px;white-space:nowrap}
+.c2-navigation [data-role="trace-status"]{font-size:11px;flex:1 1 100%;color:#c5d3e5}
+.c2-navigation [data-role="trace-status"]:empty{display:none}
+.nexus-one-line .c2-trace-dim{opacity:.23!important}
+.nexus-one-line .connection.c2-trace-edge{stroke:#1673c9!important;stroke-width:5!important}
+.nexus-one-line .node.c2-trace-node .body{stroke:#1673c9!important;stroke-width:4!important}
+.nexus-one-line .node.c2-trace-origin .body{stroke:#0a3a79!important;stroke-width:6!important}
+.mini-map-wrap svg{touch-action:none}
+@media(max-width:800px){.c2-navigation{padding:5px;gap:4px}.c2-navigation input,.c2-navigation select{flex-basis:120px;min-height:40px}.c2-navigation .btn{min-height:40px}}
