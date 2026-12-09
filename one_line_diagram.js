@@ -724,13 +724,7 @@
       >
         <header class="nx-header">
           <div class="brand">
-            <div class="brand-mark">
-              NE<span>X</span>US
-            </div>
-
-            <div class="brand-sub">
-              DATA SCIENCE LLC
-            </div>
+            <img class="c2-quality-wordmark" src="./c2-quality-logo.svg?v=1" alt="C² QUALITY">
           </div>
 
           <div class="title-block">
@@ -1182,7 +1176,7 @@
             data-role="diagram-svg"
             xmlns="${SVG_NAMESPACE}"
             tabindex="0"
-            aria-label="NEXUS one-line diagram"
+            aria-label="C² Quality one-line diagram"
           >
             <defs>
               <pattern
