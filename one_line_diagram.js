@@ -3280,8 +3280,7 @@
               event
             );
             const isTap = !equipmentPointer || Math.hypot(event.clientX-equipmentPointer.x,event.clientY-equipmentPointer.y) < 8;
-            if (!event.shiftKey && !event.ctrlKey && !event.metaKey && isTap &&
-                !window.NEXUS_LOTO_POINT_SELECTION_ACTIVE) {
+            if (!event.shiftKey && !event.ctrlKey && !event.metaKey && isTap) {
               showEquipmentDetails(instance, node.id);
             }
           }
