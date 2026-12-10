@@ -1026,3 +1026,5 @@ body.one-line-standalone-page .workspace:not(.c2-details-hidden) .properties{dis
 .nexus-one-line[data-mode="edit"] .mini-map-wrap{flex:none}
 @media(min-width:851px){.nexus-one-line[data-mode="edit"] .properties-wrap:not([hidden]){min-height:0;overflow:auto}}
 @media(max-width:767px){body.one-line-standalone-page:has(.nexus-one-line[data-mode="edit"]){width:100%;min-width:0;overflow-x:hidden!important}body.one-line-standalone-page .nexus-one-line[data-mode="edit"]{width:100%;min-width:0}body.one-line-standalone-page .nexus-one-line[data-mode="edit"] .nx-header{width:100%;min-width:0}body.one-line-standalone-page .nexus-one-line[data-mode="edit"] .header-actions .save-state{display:inline-block}body.one-line-standalone-page .nexus-one-line[data-mode="edit"] .workspace{min-width:0;width:100%}}
+
+.c2-pool-progress{display:block;font-size:11px;font-weight:500;line-height:1.4;opacity:.8;margin-top:3px}.nexus-one-line [data-action="show-pool"][hidden]{display:none!important}
