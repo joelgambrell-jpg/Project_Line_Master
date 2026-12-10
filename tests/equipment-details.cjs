@@ -166,6 +166,21 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  });
  await interaction.touchscreen.tap(blank.x,blank.y);
  assert.equal((await state()).nodes.filter(n=>n.id==="SPARE").length,1,"tap on empty canvas places exactly one equipment item");
+ await interaction.locator('[data-pool-tab="unplaced"]').tap();
+ assert((await interaction.locator(".pool-empty").innerText()).includes("All equipment in this view has been placed"));
+ assert.equal(await interaction.locator('[data-role="workspace"]').evaluate(el=>el.classList.contains("pool-hidden")),false,"completed queue must stay open");
+ const poolSearchField=interaction.locator('[data-role="pool-search"]');
+ await poolSearchField.fill("NO-SUCH-EQUIPMENT");
+ assert((await interaction.locator(".pool-empty").innerText()).includes("No matching equipment"),"empty search must not be presented as a completed queue");
+ await poolSearchField.fill("");
+ const worldTransform=()=>interaction.locator('[data-role="world-layer"]').getAttribute("transform");
+ const beforeToggle=await worldTransform();
+ await interaction.locator('[data-action="hide-pool"]').tap();
+ await interaction.locator('[data-action="show-pool"]').waitFor({state:"visible"});
+ await interaction.locator('[data-action="show-pool"]').tap();
+ assert.equal(await worldTransform(),beforeToggle,"opening and closing equipment list must not refit diagram");
+ await interaction.locator('[data-pool-tab="all"]').tap();
+
  await interaction.locator('[data-action="undo"]').tap();
  assert.equal((await state()).nodes.length,2,"undo restores pre-placement drawing");
  // A cancelled multi-item removal must be atomic.
