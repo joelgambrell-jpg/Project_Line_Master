@@ -608,6 +608,10 @@
       autoRefreshMs: options.autoRefreshMs,
 
       equipment: normalizeEquipment(options.equipment),
+      equipmentIndex: null,
+      dragRenderFrame: null,
+      routeCache: new Map(),
+      routeGeometryKey: "",
       equipmentIsSample: options.equipment === sampleEquipment,
 
       callbacks: {
@@ -2730,11 +2734,11 @@
   }
 
   function getEquipment(instance, equipmentId) {
-    return instance.equipment.find(
-      function findEquipment(item) {
-        return String(getEquipmentId(item)) === String(equipmentId);
-      }
-    );
+    if(!instance.equipmentIndex){
+      instance.equipmentIndex=new Map();
+      for(const item of instance.equipment){const id=String(getEquipmentId(item));if(!instance.equipmentIndex.has(id))instance.equipmentIndex.set(id,item);}
+    }
+    return instance.equipmentIndex.get(String(equipmentId));
   }
 
   function getEquipmentPhase(equipment) {
@@ -3684,6 +3688,9 @@
 
     const visibleIds = getVisibleEquipmentIds(instance);
     const nodesById=new Map(instance.state.nodes.map(n=>[String(n.id),n]));
+    const geometryKey=JSON.stringify(instance.state.nodes.map(n=>[n.id,n.x,n.y,n.w,n.h]));
+    if(instance.routeGeometryKey!==geometryKey){instance.routeCache.clear();instance.routeGeometryKey=geometryKey;}
+    const activeRoutes=new Set();
 
     instance.state.connections.forEach(
       function renderConnection(connection) {
@@ -3701,12 +3708,10 @@
           return;
         }
 
-        const points = routeConnection(
-          fromNode,
-          toNode,
-          connection.bends || [],
-          instance.state.nodes
-        );
+        const routeKey=JSON.stringify([connection.id,connection.from,connection.to,connection.bends||[]]);
+        activeRoutes.add(routeKey);
+        let points=instance.routeCache.get(routeKey);
+        if(!points){points=routeConnection(fromNode,toNode,connection.bends||[],instance.state.nodes);instance.routeCache.set(routeKey,points);}
 
         const path = createSvgElement("path", {
           class:
@@ -3789,6 +3794,7 @@
         );
       }
     );
+    for(const key of instance.routeCache.keys())if(!activeRoutes.has(key))instance.routeCache.delete(key);
   }
 
   // Route only the visual line, never alter its modeled endpoints or saved bends.
@@ -4794,13 +4800,16 @@
       };
     }
 
-    renderZones(instance);
-    renderConnections(instance);
-    renderNodes(instance);
-    renderLabels(instance);
-    renderOverlay(instance);
-    updateStatus(instance);
-    renderMiniMap(instance);
+    // Coalesce pointer events into one visual refresh per animation frame.
+    // The model still receives every pointer update; the final render is immediate.
+    if(instance.dragRenderFrame===null){
+      instance.dragRenderFrame=requestAnimationFrame(()=>{
+        instance.dragRenderFrame=null;
+        if(!instance.drag)return;
+        renderZones(instance);renderConnections(instance);renderNodes(instance);
+        renderLabels(instance);renderOverlay(instance);applyTrace(instance);
+      });
+    }
   }
 
   function endDrag(instance) {
@@ -4808,6 +4817,7 @@
       return;
     }
 
+    if(instance.dragRenderFrame!==null){cancelAnimationFrame(instance.dragRenderFrame);instance.dragRenderFrame=null;}
     const changed=instance.drag.mode!=="move"||instance.drag.started;
     instance.drag = null;
     if(!changed)return;
@@ -6478,6 +6488,7 @@
 
   function setEquipmentInstance(instance, equipment) {
     instance.equipmentIsSample = false;
+    instance.equipmentIndex = null;
     instance.equipment = normalizeEquipment(
       Array.isArray(equipment)
         ? equipment
@@ -6514,6 +6525,7 @@
 
     if (Array.isArray(supplied.equipment)) {
       instance.equipmentIsSample = false;
+    instance.equipmentIndex = null;
       instance.equipment = normalizeEquipment(
         supplied.equipment
       );
@@ -6619,6 +6631,7 @@
 
     clearTimeout(instance.saveTimer);
     clearTimeout(instance.toastTimer);
+    if(instance.dragRenderFrame!==null)cancelAnimationFrame(instance.dragRenderFrame);
     stopLiveUpdates(instance);
 
     instance.eventCleanup.forEach(
