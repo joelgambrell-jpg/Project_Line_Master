@@ -664,6 +664,7 @@
       propertiesHidden: false,
 
       saveTimer: null,
+      saveStatus: "saved",
 
       toastTimer: null,
 
@@ -1638,6 +1639,8 @@
   function bindEvents(instance) {
     const root = instance.root;
     const elements = instance.elements;
+    addListener(instance,window,"beforeunload",event=>{if(!canEdit(instance)||instance.saveStatus==="saved")return;if(!flushPendingLocalSave(instance)){event.preventDefault();event.returnValue="";}});
+    addListener(instance,document,"visibilitychange",()=>{if(document.visibilityState==="hidden"&&window.NexusOneLineStorage?.getBackendInfo?.().type==="localStorage")flushPendingLocalSave(instance);});
 
     queryAll(root, "[data-tool]").forEach(function bindTool(button) {
       addListener(instance, button, "click", function handleToolClick() {
@@ -2291,6 +2294,7 @@
   }
 
   function applyLiveLayout(instance, suppliedLayout) {
+    if(canEdit(instance)&&(instance.drag||instance.saveStatus!=="saved")){showToast(instance,"Another update arrived while you have local changes. Your current drawing was kept.");return;}
     const layout = suppliedLayout || storageLoad(instance);
 
     if (!layout) {
@@ -2319,6 +2323,7 @@
   // ==============================================================
 
   function loadDiagram(instance, diagramId) {
+    if(!flushPendingLocalSave(instance)){if(instance.elements.diagramSelect)instance.elements.diagramSelect.value=instance.diagramId;return false;}
     instance.trace = null;
     instance.diagramId = diagramId || "overall";
 
@@ -2584,6 +2589,12 @@
     }
   }
 
+  // Flush the existing local adapter before a context switch; never write a pending diagram into the next context.
+  function flushPendingLocalSave(instance){
+    if(!canEdit(instance)||instance.saveStatus==="saved")return true;
+    if(window.NexusOneLineStorage?.getBackendInfo?.().type==="localStorage")return saveDiagramInstance(instance,false)===true;
+    showToast(instance,"Save your current diagram before switching.");return false;
+  }
   function queueSave(instance) {
     if (!canEdit(instance)) {
       return;
@@ -2612,10 +2623,12 @@
 
     try {
       const saveResult = storageSave(instance, clone(instance.state));
+      if(saveResult===false)throw new Error("Storage rejected the save.");
 
       if (isPromiseLike(saveResult)) {
         Promise.resolve(saveResult)
-          .then(function handleAsyncSaveComplete() {
+          .then(function handleAsyncSaveComplete(result) {
+            if(result===false)throw new Error("Storage rejected the save.");
             setSaveState(instance, "Saved", "saved");
             if(manualSave)showToast(instance,"Diagram saved.");
 
@@ -2662,6 +2675,7 @@
   }
 
   function setSaveState(instance, text, status) {
+    instance.saveStatus=status;
     const saveState = instance.elements.saveState;
     const autosave = instance.elements.autosaveStatus;
 
@@ -3665,6 +3679,7 @@
     layer.innerHTML = "";
 
     const visibleIds = getVisibleEquipmentIds(instance);
+    const nodesById=new Map(instance.state.nodes.map(n=>[String(n.id),n]));
 
     instance.state.connections.forEach(
       function renderConnection(connection) {
@@ -3675,17 +3690,8 @@
           return;
         }
 
-        const fromNode = instance.state.nodes.find(
-          function findFromNode(node) {
-            return node.id === connection.from;
-          }
-        );
-
-        const toNode = instance.state.nodes.find(
-          function findToNode(node) {
-            return node.id === connection.to;
-          }
-        );
+        const fromNode=nodesById.get(String(connection.from));
+        const toNode=nodesById.get(String(connection.to));
 
         if (!fromNode || !toNode) {
           return;
@@ -6510,6 +6516,7 @@
       supplied.diagramId !== undefined &&
       supplied.diagramId !== instance.diagramId;
 
+    if((projectChanged||buildingChanged||diagramChanged)&&!flushPendingLocalSave(instance))return false;
     if (supplied.projectId !== undefined) {
       instance.projectId = supplied.projectId;
     }
