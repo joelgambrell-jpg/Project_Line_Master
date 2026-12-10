@@ -109,6 +109,68 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  assert.equal(await editor.evaluate(()=>window.nexusOneLineWorkspace.getState().labels.length),outcome.before+2,"saved work must survive reload");
  await editor.close();
  console.log("PASS "+browserName+": pending save before diagram switch, rejected save, blocked switch, retry and reload recovery.");
+ // Actual editing interactions on an isolated three-equipment fixture.
+ const interaction=await browser.newPage({viewport:{width:1440,height:900},hasTouch:true});
+ const interactionErrors=[];interaction.on("pageerror",e=>interactionErrors.push(e.message));
+ await interaction.goto("http://127.0.0.1:"+server.address().port+"/one_line_diagram.html?mode=edit&project=interaction-regression&building=A&diagram=overall");
+ await interaction.waitForSelector(".node");
+ await interaction.evaluate(()=>{
+  const api=window.nexusOneLineWorkspace;
+  const projectId="interaction-fixture",equipment=["SOURCE","LOAD","SPARE"].map(equipmentId=>({equipmentId,type:"UPS",building:"A",phase:1}));
+  const nodes=[{id:"SOURCE",x:0,y:0,w:140,h:80,shape:"auto"},{id:"LOAD",x:500,y:0,w:140,h:80,shape:"auto"}];
+  const layout={nodes,connections:[],zones:[],labels:[],collapsed:false};
+  if(!window.NexusOneLineStorage.save({projectId,buildingId:"A",diagramId:"overall"},layout))throw Error("fixture save failed");
+  api.setContext({projectId,buildingId:"A",diagramId:"overall",equipment});
+ });
+ const state=()=>interaction.evaluate(()=>window.nexusOneLineWorkspace.getState());
+ const source=interaction.locator('.node[data-equipment-id="SOURCE"] .body');
+ const load=interaction.locator('.node[data-equipment-id="LOAD"] .body');
+ await source.tap();
+ assert.equal(await interaction.locator(".nx-equipment-dialog").isVisible(),false,"editor selection must not open the record");
+ await interaction.locator('[data-action="selected-record"]').tap();
+ await interaction.locator(".nx-equipment-dialog").waitFor({state:"visible"});
+ await interaction.locator(".nx-equipment-dialog header [data-equipment-close]").tap();
+ await interaction.locator('[data-action="connect-selected"]').tap();
+ await load.tap();
+ assert.equal((await state()).connections.length,1,"source and receiving taps must create a connection");
+ assert.equal((await state()).connections[0].from,"SOURCE");
+ assert.equal((await state()).connections[0].to,"LOAD");
+ await interaction.locator('[data-action="adjust-route"]').tap();
+ assert((await state()).connections[0].bends.length>0,"adjust route creates handles");
+ await interaction.locator('[data-action="reset-route"]').tap();
+ assert.equal((await state()).connections[0].bends.length,0,"automatic route clears manual bends");
+ await interaction.locator('[data-action="close-connection"]').tap();
+ await source.tap();
+ await interaction.locator('[data-action="connect-selected"]').tap();
+ await load.tap();
+ assert.equal((await state()).connections.length,1,"duplicate links must not be added");
+ assert(await interaction.locator('[data-role="canvas-hint"]').innerText().then(t=>t.includes("SOURCE")),"invalid target keeps source selected");
+ await interaction.locator('[data-action="cancel-placement"]').tap();
+ const spare=interaction.locator('.pool-item[aria-label="Place SPARE"]');
+ await spare.tap();
+ await source.tap();
+ assert.equal((await state()).nodes.length,2,"tapping occupied equipment must not place or move it");
+ await interaction.locator('[data-action="cancel-placement"]').tap();
+ assert.equal((await state()).nodes.length,2,"cancel must not add equipment");
+ await spare.tap();
+ const blank=await interaction.evaluate(()=>{
+  const svg=document.querySelector('[data-role="diagram-svg"]'),r=svg.getBoundingClientRect();
+  const world=document.querySelector('[data-role="world-layer"]'),m=world.getScreenCTM();
+  const nodes=Array.from(document.querySelectorAll(".node")).map(n=>n.getBoundingClientRect());
+  for(const y of [.72,.28,.85])for(const x of [.5,.25,.75]){
+   const px=r.left+r.width*x,py=r.top+r.height*y;
+   if(px<0||py<0||px>=innerWidth||py>=innerHeight)continue;
+   if(nodes.every(n=>px<n.left-80||px>n.right+80||py<n.top-60||py>n.bottom+60)&&document.elementFromPoint(px,py)?.closest('[data-role="diagram-svg"]'))return {x:px,y:py};
+  }
+  throw Error("No blank canvas target");
+ });
+ await interaction.touchscreen.tap(blank.x,blank.y);
+ assert.equal((await state()).nodes.filter(n=>n.id==="SPARE").length,1,"tap on empty canvas places exactly one equipment item");
+ await interaction.locator('[data-action="undo"]').tap();
+ assert.equal((await state()).nodes.length,2,"undo restores pre-placement drawing");
+ assert.deepEqual(interactionErrors,[]);
+ await interaction.close();
+ console.log("PASS "+browserName+": contextual equipment selection, record, connection, routing, duplicate rejection, placement cancellation and undo.");
  // Performance benchmark: independent synthetic contexts, never real project data.
  const bench=await browser.newPage({viewport:{width:1440,height:900}});
  const benchErrors=[];bench.on("pageerror",e=>benchErrors.push(e.message));
