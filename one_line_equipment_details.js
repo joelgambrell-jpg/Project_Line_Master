@@ -101,23 +101,8 @@ function install() {
  dialog.addEventListener("click",e=>{const button=e.target.closest?.("[data-record-id]");if(!button||!selected)return;const id=button.dataset.recordId;const c=selected.context;open({equipmentId:id,context:c});dialog.querySelector(".nx-equipment-body").scrollTop=0;});
  dialog.addEventListener("cancel",e=>{e.preventDefault();close();});
  dialog.addEventListener("click",e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
- // Capture equipment pointer gestures independently of SVG click synthesis.
- // Redraws during pointerup can destroy the original click target.
- let press=null;
- document.addEventListener("pointerdown",e=>{
-  const node=e.target.closest&&e.target.closest(".nexus-one-line .node");
-  if(node?.closest(".nexus-one-line")?.querySelector('[data-tool="connect"].active')){press=null;return;}
-  if(!node || e.button!==0)return;
-  const id=node.querySelector(".id");
-  press=id?{id:String(id.textContent||"").trim(),x:e.clientX,y:e.clientY,pointerId:e.pointerId}:null;
- },true);
- document.addEventListener("pointerup",e=>{
-  const p=press;press=null;
-  if(!p||p.pointerId!==e.pointerId||Math.hypot(e.clientX-p.x,e.clientY-p.y)>8)return;
-  const context=window.NEXUSOneLineLayers&&window.NEXUSOneLineLayers.context();
-  try{open({equipmentId:p.id,context});}catch(error){console.error("[NEXUS] Equipment inspector failed",error);}
- },true);
- document.addEventListener("pointercancel",()=>{press=null;},true);
+ // The diagram engine owns click/drag selection; the inspector only receives
+ // explicit equipment events. In view mode the engine preserves tap targets.
  window.addEventListener("nexus:equipment-selected",e=>open(e.detail));
  window.addEventListener("nexus:open-equipment",e=>open(e.detail));
  ["storage","nexus-one-line-energized-change"].forEach(type=>window.addEventListener(type,render));
