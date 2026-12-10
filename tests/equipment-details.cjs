@@ -168,6 +168,43 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  assert.equal((await state()).nodes.filter(n=>n.id==="SPARE").length,1,"tap on empty canvas places exactly one equipment item");
  await interaction.locator('[data-action="undo"]').tap();
  assert.equal((await state()).nodes.length,2,"undo restores pre-placement drawing");
+ // A cancelled multi-item removal must be atomic.
+ await source.click();
+ await load.click({modifiers:["Control"]});
+ const beforeRemoval=await state();
+ interaction.once("dialog",dialog=>dialog.dismiss());
+ await interaction.keyboard.press("Delete");
+ assert.deepEqual(await state(),beforeRemoval,"cancelled multi-item removal must preserve every item and connection");
+ // Locking equipment must prevent deletion.
+ await source.click();
+ const lock=interaction.locator('[data-role="property-locked"]');
+ await lock.check();
+ const lockedState=await state();
+ await interaction.keyboard.press("Escape");
+ await source.click();
+ await interaction.keyboard.press("Delete");
+ assert.deepEqual(await state(),lockedState,"locked equipment must not be deleted");
+ await lock.uncheck();
+ await source.click();
+ const beforeMove=await state();
+ const bounds=await source.boundingBox();
+ const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
+ await interaction.mouse.move(x,y);
+ await interaction.mouse.down();
+ await interaction.mouse.move(x+35,y+45,{steps:4});
+ assert.notDeepEqual((await state()).nodes,beforeMove.nodes,"drag must move equipment before cancellation");
+ await interaction.keyboard.press("Escape");
+ await interaction.mouse.up();
+ assert.deepEqual(await state(),beforeMove,"Escape must restore original position and topology");
+ // Confirm removal once, then restore it as a single undoable transaction.
+ await source.click();
+ await load.click({modifiers:["Control"]});
+ interaction.once("dialog",dialog=>dialog.accept());
+ await interaction.keyboard.press("Delete");
+ assert.equal((await state()).nodes.length,0,"confirmed multi-item removal removes both selected nodes");
+ assert.equal((await state()).connections.length,0,"confirmed removal removes attached connection");
+ await interaction.locator('[data-action="undo"]').click();
+ assert.deepEqual(await state(),beforeMove,"undo must restore all removed equipment and attached links");
  assert.deepEqual(interactionErrors,[]);
  await interaction.close();
  console.log("PASS "+browserName+": contextual equipment selection, record, connection, routing, duplicate rejection, placement cancellation and undo.");
