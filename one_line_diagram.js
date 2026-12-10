@@ -1706,7 +1706,7 @@
     bindAction(instance,"clear-selection",()=>{instance.selection=[];instance.trace=null;render(instance);});
     bindAction(instance,"adjust-route",()=>adjustSelectedRoute(instance));
     bindAction(instance,"reset-route",()=>resetSelectedRoute(instance));
-    bindAction(instance,"remove-connection",()=>{const c=selectedConnection(instance);if(c&&window.confirm("Remove connection from "+c.from+" to "+c.to+"? Equipment will remain.")){removeSelected(instance);showToast(instance,"Connection removed. Undo to restore.");}});
+    bindAction(instance,"remove-connection",()=>{if(selectedConnection(instance))removeSelected(instance);});
     bindAction(instance,"close-connection",()=>{instance.selection=[];render(instance);});
     bindAction(instance,"quick-find",()=>quickFind(instance));
     bindAction(instance,"quick-clear",()=>{const input=queryRole(instance.root,"quick-search");if(input){input.value="";refreshQuickSearch(instance);input.focus();}});
@@ -4683,6 +4683,7 @@
 
     instance.drag = {
       mode: "resize",
+      pointerId:event.pointerId,
       object,
       start: getWorldPoint(
         instance,
@@ -4716,7 +4717,8 @@
         kind: "connection",
         id: connectionId
       }),
-      bendIndex
+      bendIndex,
+      originalBend:clone(getSelectedObject(instance,{kind:"connection",id:connectionId}).bends[bendIndex])
     };
 
     bindTemporaryDragEvents(instance);
@@ -4742,7 +4744,7 @@
         endHandler
       );
 
-      endDrag(instance);
+      if(event.type==="pointercancel")cancelDrag(instance);else endDrag(instance);
     };
 
     window.addEventListener(
@@ -4835,6 +4837,16 @@
     }
   }
 
+  function cancelDrag(instance){
+    const drag=instance.drag;if(!drag)return;
+    if(instance.dragRenderFrame!==null){cancelAnimationFrame(instance.dragRenderFrame);instance.dragRenderFrame=null;}
+    if(drag.mode==="move"&&drag.started){for(const item of drag.items){item.object.x=item.originalX;item.object.y=item.originalY;}}
+    else if(drag.mode==="resize"){drag.object.w=drag.originalWidth;drag.object.h=drag.originalHeight;}
+    else if(drag.mode==="bend"&&drag.object){drag.object.bends[drag.bendIndex]=drag.originalBend;}
+    if(drag.mode!=="move"||drag.started)instance.history.pop();
+    instance.drag=null;render(instance);showToast(instance,"Movement cancelled.");
+  }
+
   function endDrag(instance) {
     if (!instance.drag) {
       return;
@@ -4852,91 +4864,28 @@
   // 25. REMOVE OR RETURN TO POOL
   // ==============================================================
 
-  function removeSelected(instance) {
-    if (
-      !canEdit(instance) ||
-      !instance.selection.length
-    ) {
-      return;
+  function removeSelected(instance){
+    if(!canEdit(instance)||!instance.selection.length)return;
+    const selected=instance.selection.filter(x=>getSelectedObject(instance,x));
+    if(!selected.length)return;
+    if(selected.some(x=>getSelectedObject(instance,x).locked)){showToast(instance,"Unlock selected items before removing them.");return;}
+    const nodes=new Set(selected.filter(x=>x.kind==="node").map(x=>x.id));
+    const zones=new Set(selected.filter(x=>x.kind==="zone").map(x=>x.id));
+    const labels=new Set(selected.filter(x=>x.kind==="label").map(x=>x.id));
+    const connections=new Set(selected.filter(x=>x.kind==="connection").map(x=>x.id));
+    const attached=instance.state.connections.filter(c=>nodes.has(c.from)||nodes.has(c.to));
+    for(const c of attached)connections.add(c.id);
+    if(nodes.size||connections.size){
+      const description=[nodes.size?nodes.size+" equipment item(s) returned to the list":"",connections.size?connections.size+" connection(s) removed":"",zones.size?zones.size+" zone(s) removed":"",labels.size?labels.size+" label(s) removed":""].filter(Boolean).join("; ");
+      if(!window.confirm(description+". Continue? Undo can restore the drawing."))return;
     }
-
     checkpoint(instance);
-
-    for (const selected of [...instance.selection]) {
-      const object = getSelectedObject(
-        instance,
-        selected
-      );
-
-      if (!object) {
-        continue;
-      }
-
-      if (selected.kind === "node") {
-        const attachedConnections =
-          instance.state.connections.filter(
-            function findAttachedConnection(connection) {
-              return (
-                connection.from === object.id ||
-                connection.to === object.id
-              );
-            }
-          );
-
-        if (
-          attachedConnections.length &&
-          !window.confirm(
-            "Returning " +
-              object.id +
-              " to the pool will remove " +
-              attachedConnections.length +
-              " connection(s). Continue?"
-          )
-        ) {
-          instance.history.pop();
-          updateUndoRedoButtons(instance);
-
-          return;
-        }
-
-        instance.state.nodes =
-          instance.state.nodes.filter(
-            function keepOtherNodes(node) {
-              return node.id !== object.id;
-            }
-          );
-
-        instance.state.connections =
-          instance.state.connections.filter(
-            function keepUnattachedConnections(connection) {
-              return (
-                connection.from !== object.id &&
-                connection.to !== object.id
-              );
-            }
-          );
-      } else {
-        const collectionName = {
-          zone: "zones",
-          label: "labels",
-          connection: "connections"
-        }[selected.kind];
-
-        if (collectionName) {
-          instance.state[collectionName] =
-            instance.state[collectionName].filter(
-              function keepOtherObject(item) {
-                return item.id !== object.id;
-              }
-            );
-        }
-      }
-    }
-
-    instance.selection = [];
-
-    queueSave(instance);
-    render(instance);
+    instance.state.nodes=instance.state.nodes.filter(n=>!nodes.has(n.id));
+    instance.state.connections=instance.state.connections.filter(c=>!connections.has(c.id));
+    instance.state.zones=instance.state.zones.filter(n=>!zones.has(n.id));
+    instance.state.labels=instance.state.labels.filter(n=>!labels.has(n.id));
+    instance.selection=[];instance.trace=null;
+    queueSave(instance);render(instance);showToast(instance,"Selection removed. Undo to restore.");
   }
 
   // ==============================================================
@@ -6323,6 +6272,7 @@
     }
 
     if(event.defaultPrevented)return;
+    if(event.key==="Escape"&&instance.drag){event.preventDefault();cancelDrag(instance);return;}
     if(event.key==="Escape"&&(instance.placementId||instance.tool==="connect")&&!document.activeElement?.closest?.("dialog")){event.preventDefault();instance.selection=[];setTool(instance,"select");render(instance);return;}
     if(document.activeElement?.closest?.("input,select,textarea,[contenteditable=true],dialog"))return;
     const key = event.key.toLowerCase();
