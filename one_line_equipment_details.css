@@ -23,3 +23,21 @@ body.nx-equipment-open{overflow:hidden}
 /* Safari resolves percentage-height SVGs to their intrinsic 150px height
    inside this flex layout. Anchor the drawing to the measured viewport. */
 body.nx-equipment-popout-enabled .nexus-one-line[data-mode="view"] .canvas-viewport > svg[data-role="diagram-svg"]{position:absolute;inset:0;width:100%;height:100%}
+
+/* Compact, read-only operational record. */
+.c2-record-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 0}
+.c2-record-summary>div{display:grid;gap:7px;padding:12px;border:1px solid #526170;border-radius:8px;align-content:start}
+.c2-record-summary strong{font-size:24px;overflow-wrap:anywhere}
+.c2-record-summary small,.c2-record-note,.c2-dependency-summary{color:#c3d0dc;font-size:13px}
+.c2-record-summary progress{width:100%;height:9px;accent-color:#70bca2}
+.c2-milestone{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #344352;padding:9px 0;font-size:14px}
+.c2-milestone [data-status]{font-weight:700;text-align:right;color:#becbd6}
+.c2-milestone [data-status="Complete"]{color:#86e0b1}
+.c2-milestone [data-status="Outstanding"]{color:#f5cf80}
+.nx-equipment-body details{margin:8px 0}
+.nx-equipment-body summary{cursor:pointer;padding:10px 0;font-weight:700}
+.c2-dependency-list{display:grid;gap:6px}
+.nx-equipment-dialog .c2-dependency-item{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:#233342;color:#eef4fa;border-color:#526170;font-size:13px;white-space:normal}
+.c2-dependency-item small{display:block;color:#c3d0dc;margin-top:4px}
+.c2-record-status{text-align:right}
+@media(max-width:500px){.c2-record-summary{grid-template-columns:1fr}.c2-record-summary strong{font-size:20px}}
