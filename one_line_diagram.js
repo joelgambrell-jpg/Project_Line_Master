@@ -739,7 +739,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.4</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.5</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -2050,6 +2050,7 @@
             (instance.placementId && !event.target.closest(".node,.connection,.label-item,.resize-handle,.bend-handle,.port"))
           ) {
             if(instance.placementId){placeEquipmentAt(instance,instance.placementId,getWorldPoint(instance,event.clientX,event.clientY));return;}
+            if(instance.tool==="connect"&&instance.connectStart){showToast(instance,"Select receiving equipment or Cancel.");return;}
             instance.selection = [];
             instance.connectStart = null;
 
@@ -3345,6 +3346,7 @@
               return;
             }
 
+            if(instance.placementId){showToast(instance,"Choose empty drawing space to place "+instance.placementId+".");return;}
             selectItem(
               instance,
               "node",
@@ -3941,9 +3943,8 @@
         "Those equipment items are already connected."
       );
 
-      instance.connectStart = null;
-      setTool(instance, "select");
-
+      // Keep the source selected so a different receiving item can be chosen.
+      updateCanvasHint(instance);
       return;
     }
 
@@ -4585,7 +4586,7 @@
   ) {
     if (
       !canEdit(instance) ||
-      instance.tool !== "select" ||
+      instance.tool !== "select" || instance.placementId ||
       event.shiftKey || event.ctrlKey || event.metaKey ||
       event.button !== 0
     ) {
@@ -5249,8 +5250,10 @@
     if(instance.state.nodes.some(n=>String(n.id)===String(equipmentId))){showToast(instance,"Equipment already placed.");setTool(instance,"select");renderPool(instance);return false;}
     if(!getVisibleEquipmentIds(instance).has(String(equipmentId))){showToast(instance,"Equipment is outside the current filter.");return false;}
     if(instance.state.collapsed){showToast(instance,"Expand phases before placing equipment.");return false;}
+    const candidate=createNode(equipmentId,snapValue(instance,point.x-DEFAULT_NODE_WIDTH/2),snapValue(instance,point.y-DEFAULT_NODE_HEIGHT/2));
+    if(instance.state.nodes.some(n=>candidate.x<n.x+n.w&&candidate.x+candidate.w>n.x&&candidate.y<n.y+n.h&&candidate.y+candidate.h>n.y)){showToast(instance,"Not enough space here. Choose an open area.");return false;}
     checkpoint(instance);
-    instance.state.nodes.push(createNode(equipmentId,snapValue(instance,point.x-DEFAULT_NODE_WIDTH/2),snapValue(instance,point.y-DEFAULT_NODE_HEIGHT/2)));
+    instance.state.nodes.push(candidate);
     instance.selection=[{kind:"node",id:equipmentId}];
     setTool(instance,"select");queueSave(instance);render(instance);
     showToast(instance,equipmentId+" placed. Drag to reposition or select another item.");
