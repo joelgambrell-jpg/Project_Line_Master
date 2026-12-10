@@ -6373,6 +6373,28 @@
   // 37. PUBLIC INSTANCE METHODS
   // ==============================================================
 
+  // Read-only record snapshot; demo completion values never enter operational records.
+  function equipmentRecordSnapshot(instance,id){
+    id=String(id);
+    const byId=new Map(instance.equipment.map(e=>[String(getEquipmentId(e)),e]));
+    const placed=new Set(instance.state.nodes.map(n=>String(n.id)));
+    const incoming=new Map(),outgoing=new Map();
+    for(const c of instance.state.connections){
+      const from=String(c.from),to=String(c.to);
+      if(!placed.has(from)||!placed.has(to))continue;
+      if(!incoming.has(to))incoming.set(to,[]);
+      if(!outgoing.has(from))outgoing.set(from,[]);
+      incoming.get(to).push(from);outgoing.get(from).push(to);
+    }
+    function walk(graph){
+      const seen=new Set([id]),queue=[id];
+      for(let i=0;i<queue.length;i++)for(const next of graph.get(queue[i])||[])if(!seen.has(next)){seen.add(next);queue.push(next);}
+      return queue.slice(1).map(key=>{const e=byId.get(key);return {id:key,type:e?getEquipmentType(e):null,percent:instance.equipmentIsSample?null:getCompletionPercent(e)};});
+    }
+    const equipment=instance.equipmentIsSample?null:byId.get(id)||null;
+    return {equipmentId:id,equipment:equipment?clone(equipment):null,percent:getCompletionPercent(equipment),sample:instance.equipmentIsSample,placed:placed.has(id),upstream:walk(incoming),downstream:walk(outgoing),context:{projectId:instance.projectId,buildingId:instance.buildingId,diagramId:instance.diagramId}};
+  }
+
   function createInstanceController(instance) {
     return {
       root: instance.root,
@@ -6380,6 +6402,8 @@
       fit: function fit() {
         fitDiagramInstance(instance);
       },
+
+      getEquipmentRecord: function(id){return equipmentRecordSnapshot(instance,id);},
 
       getEquipment: function getEquipment() {
         return instance.equipment.slice();
