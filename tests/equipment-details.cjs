@@ -68,7 +68,9 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  const editor=await browser.newPage({viewport:{width:1440,height:900}});
  const url="http://127.0.0.1:"+server.address().port+"/one_line_diagram.html?mode=edit&project=save-regression&building=A&diagram=overall";
  await editor.goto(url);
+ await editor.locator(".more-menu summary").click();
  await editor.waitForSelector('[data-action="add-label"]');
+ assert(await editor.locator('[data-action="add-label"]').isVisible(),"Add label must be discoverable in More tools");
  const outcome=await editor.evaluate(()=>{
   const api=window.nexusOneLineWorkspace, storage=window.NexusOneLineStorage;
   const context=api.getEquipmentRecord("1A01A").context;
@@ -103,7 +105,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  assert.equal(outcome.retry,true,"retry must succeed after storage recovers");
  assert.equal(outcome.recovered,"saved","successful retry must show Saved");
  await editor.reload();
- await editor.waitForSelector('[data-action="add-label"]');
+ await editor.waitForSelector('[data-action="add-label"]',{state:"attached"});
  assert.equal(await editor.evaluate(()=>window.nexusOneLineWorkspace.getState().labels.length),outcome.before+2,"saved work must survive reload");
  await editor.close();
  console.log("PASS "+browserName+": pending save before diagram switch, rejected save, blocked switch, retry and reload recovery.");
