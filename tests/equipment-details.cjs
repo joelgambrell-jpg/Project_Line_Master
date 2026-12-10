@@ -109,6 +109,48 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  assert.equal(await editor.evaluate(()=>window.nexusOneLineWorkspace.getState().labels.length),outcome.before+2,"saved work must survive reload");
  await editor.close();
  console.log("PASS "+browserName+": pending save before diagram switch, rejected save, blocked switch, retry and reload recovery.");
+ // Performance benchmark: independent synthetic contexts, never real project data.
+ const bench=await browser.newPage({viewport:{width:1440,height:900}});
+ const benchErrors=[];bench.on("pageerror",e=>benchErrors.push(e.message));
+ const base="http://127.0.0.1:"+server.address().port+"/one_line_diagram.html?mode=edit&project=performance-regression&building=A&diagram=overall";
+ await bench.goto(base);
+ await bench.waitForSelector(".node");
+ for(const count of [100,500,1000,2500,5000]){
+  const result=await bench.evaluate(async count=>{
+   const api=window.nexusOneLineWorkspace;
+   const storage=window.NexusOneLineStorage;
+   const projectId="benchmark-"+count;
+   const equipment=Array.from({length:count},(_,i)=>({equipmentId:"BENCH-"+i,type:"UPS",building:"A",phase:1,progress:{percent:i%101}}));
+   const nodes=equipment.map((e,i)=>({id:e.equipmentId,x:(i%50)*250,y:Math.floor(i/50)*150,w:140,h:80,shape:"auto",locked:false}));
+   // Horizontal distribution chains plus vertical trunks; not a complete mesh.
+   const connections=[];
+   for(let i=1;i<count;i++){const from=i%50===0?i-50:i-1;connections.push({id:"edge-"+i,from:nodes[from].id,to:nodes[i].id,arrow:false,bends:[]});}
+   const layout={nodes,connections,zones:[],labels:[],collapsed:false};
+   if(!storage.save({projectId,buildingId:"A",diagramId:"overall"},layout))throw Error("Fixture storage failed");
+   const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   const elapsed=start=>Math.round((performance.now()-start)*10)/10;
+   let t=performance.now();api.setContext({projectId,buildingId:"A",diagramId:"overall",equipment});await frame();const loadMs=elapsed(t);
+   const renderedNodes=document.querySelectorAll(".node").length;
+   const renderedEdges=document.querySelectorAll(".connection[data-connection-id]").length;
+   t=performance.now();api.refresh();await frame();const redrawMs=elapsed(t);
+   const input=document.querySelector('[data-role="quick-search"]');
+   t=performance.now();input.value="BENCH-"+(count-1);input.dispatchEvent(new Event("input",{bubbles:true}));await frame();const searchMs=elapsed(t);
+   const searchFound=Array.from(document.querySelector('[data-role="quick-result"]').options).some(o=>o.value==="BENCH-"+(count-1));
+   t=performance.now();api.fitEquipment(["BENCH-"+(count-1)]);await frame();const fitMs=elapsed(t);
+   const svg=document.querySelector('[data-role="diagram-svg"]');
+   t=performance.now();svg.dispatchEvent(new WheelEvent("wheel",{deltaY:-100,bubbles:true,cancelable:true}));await frame();const zoomMs=elapsed(t);
+   const state=api.getState();
+   return {count,renderedNodes,renderedEdges,searchFound,loadMs,redrawMs,searchMs,fitMs,zoomMs,modelNodes:state.nodes.length,modelEdges:state.connections.length};
+  },count);
+  console.log("BENCHMARK "+browserName+" "+JSON.stringify(result));
+  assert.equal(result.renderedNodes,count,"all synthetic equipment must render");
+  assert.equal(result.renderedEdges,count-1,"all synthetic connections must render");
+  assert.equal(result.modelNodes,count,"no nodes lost during navigation");
+  assert.equal(result.modelEdges,count-1,"no connections lost during navigation");
+  assert(result.searchFound,"search must find the final equipment record");
+ }
+ assert.deepEqual(benchErrors,[],"benchmark must not produce runtime errors");
+ await bench.close();
  }finally{await browser.close();}
  }
  } finally {server.close();}
