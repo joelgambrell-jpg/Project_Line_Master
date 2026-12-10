@@ -733,7 +733,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.2</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.3</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -838,22 +838,6 @@
             <button
               type="button"
               class="btn tool"
-              data-action="add-label"
-            >
-              + Label
-            </button>
-
-            <button
-              type="button"
-              class="btn tool"
-              data-action="add-zone"
-            >
-              + Zone
-            </button>
-
-            <button
-              type="button"
-              class="btn tool"
               data-action="fit"
             >
               Fit
@@ -888,10 +872,12 @@
 
           <details class="more-menu">
             <summary class="btn tool">
-              More tools ▾
+              More tools
             </summary>
 
             <div class="menu-panel">
+              <button type="button" data-action="add-label">Add label</button>
+              <button type="button" data-action="add-zone">Add zone</button>
               <button
                 type="button"
                 data-action="auto-arrange"
@@ -1070,7 +1056,7 @@
       >
         <div class="panel-head">
           <div>
-            <strong>Equipment Pool</strong>
+            <strong>Equipment</strong>
 
             <span
               class="count"
@@ -1084,7 +1070,7 @@
             type="button"
             class="icon-btn"
             data-action="hide-pool"
-            title="Hide equipment pool"
+            title="Hide equipment list" aria-label="Hide equipment list"
           >
             ×
           </button>
@@ -1162,7 +1148,7 @@
                   Equipment
                 </button>
 
-                <button type="button" class="small-link" data-action="toggle-properties" aria-expanded="true">Hide details</button>
+                <button type="button" class="small-link" data-action="toggle-properties" aria-expanded="true">Hide map &amp; properties</button>
                 <button type="button" class="btn tool" data-action="cancel-placement" hidden>Cancel</button>
                 <span data-role="canvas-hint">
                   Drag to pan · Scroll to zoom
@@ -1336,8 +1322,8 @@
           ></svg>
         </div>
 
-        <div class="properties-wrap">
-          <div class="section-title">
+        <div class="properties-wrap" data-role="context-properties">
+          <div class="section-title" data-role="property-title">
             Properties
           </div>
 
@@ -1704,7 +1690,7 @@
       addListener(instance, quickSearch, "keydown", event => { if(event.key === "Enter"){event.preventDefault();quickFind(instance);} });
     }
     if (quickResult) addListener(instance, quickResult, "change", () => { if(quickResult.value) quickFind(instance); });
-    bindAction(instance,"toggle-properties",()=>{instance.propertiesHidden=!instance.propertiesHidden;const w=instance.elements.workspace;if(w)w.classList.toggle("c2-details-hidden",instance.propertiesHidden);const b=queryAction(root,"toggle-properties");if(b){b.textContent=instance.propertiesHidden?"Show details":"Hide details";b.setAttribute("aria-expanded",String(!instance.propertiesHidden));}requestAnimationFrame(()=>applyTransform(instance));});
+    bindAction(instance,"toggle-properties",()=>{instance.propertiesHidden=!instance.propertiesHidden;const w=instance.elements.workspace;if(w)w.classList.toggle("c2-details-hidden",instance.propertiesHidden);const b=queryAction(root,"toggle-properties");if(b){b.textContent=instance.propertiesHidden?"Show map & properties":"Hide map & properties";b.setAttribute("aria-expanded",String(!instance.propertiesHidden));}requestAnimationFrame(()=>applyTransform(instance));});
     bindAction(instance,"cancel-placement",()=>{setTool(instance,"select");instance.selection=[];render(instance);});
     bindAction(instance,"adjust-route",()=>adjustSelectedRoute(instance));
     bindAction(instance,"reset-route",()=>resetSelectedRoute(instance));
@@ -2708,6 +2694,7 @@
   function render(instance) {
     updateCanvasHint(instance);
     updateConnectionActions(instance);
+    updateContextTools(instance);
     renderZones(instance);
     renderConnections(instance);
     renderNodes(instance);
@@ -4244,6 +4231,8 @@
         ? instance.selection[0]
         : null;
 
+    const contextPanel=queryRole(instance.root,"context-properties");if(contextPanel)contextPanel.hidden=!selected;
+    const heading=queryRole(instance.root,"property-title");if(heading&&selected)heading.textContent=({node:"Equipment properties",connection:"Connection properties",zone:"Zone properties",label:"Label properties"})[selected.kind]||"Properties";
     elements.emptyProperties.classList.toggle(
       "hidden",
       Boolean(selected)
@@ -4258,6 +4247,7 @@
       return;
     }
 
+    const remove=queryAction(instance.root,"remove-selected");if(remove)remove.textContent=selected.kind==="node"?"Return equipment to list":selected.kind==="connection"?"Remove connection":selected.kind==="zone"?"Remove zone":"Remove label";
     const object = getSelectedObject(
       instance,
       selected
@@ -6109,6 +6099,11 @@
   // 32. TOOL STATE
   // ==============================================================
 
+  function updateContextTools(instance){
+    if(!canEdit(instance))return;
+    const movable=instance.selection.filter(x=>["node","zone","label"].includes(x.kind));
+    for(const name of ["align-left","align-top","distribute-horizontal","distribute-vertical","toggle-lock"]){const btn=queryAction(instance.root,name);if(btn)btn.disabled=movable.length<(name==="toggle-lock"?1:name.startsWith("distribute")?3:2);}
+  }
   function updateCanvasHint(instance){
     const hint=queryRole(instance.root,"canvas-hint");if(!hint)return;
     const cancel=queryAction(instance.root,"cancel-placement");if(cancel)cancel.hidden=!instance.placementId&&instance.tool!=="connect";
