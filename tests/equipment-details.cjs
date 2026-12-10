@@ -130,6 +130,11 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
    const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    const elapsed=start=>Math.round((performance.now()-start)*10)/10;
    let t=performance.now();api.setContext({projectId,buildingId:"A",diagramId:"overall",equipment});await frame();const loadMs=elapsed(t);
+   const poolCount=document.querySelectorAll(".pool-item").length;
+   const poolSearch=document.querySelector('[data-role="pool-search"]');
+   poolSearch.value="BENCH-"+(count-1);poolSearch.dispatchEvent(new Event("input",{bubbles:true}));
+   const poolFound=Array.from(document.querySelectorAll(".pool-name")).some(el=>el.textContent==="BENCH-"+(count-1));
+   poolSearch.value="";poolSearch.dispatchEvent(new Event("input",{bubbles:true}));
    const renderedNodes=document.querySelectorAll(".node").length;
    const renderedEdges=document.querySelectorAll(".connection[data-connection-id]").length;
    t=performance.now();api.refresh();await frame();const redrawMs=elapsed(t);
@@ -140,7 +145,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
    const svg=document.querySelector('[data-role="diagram-svg"]');
    t=performance.now();svg.dispatchEvent(new WheelEvent("wheel",{deltaY:-100,bubbles:true,cancelable:true}));await frame();const zoomMs=elapsed(t);
    const state=api.getState();
-   return {count,renderedNodes,renderedEdges,searchFound,loadMs,redrawMs,searchMs,fitMs,zoomMs,modelNodes:state.nodes.length,modelEdges:state.connections.length};
+   return {count,poolCount,poolFound,renderedNodes,renderedEdges,searchFound,loadMs,redrawMs,searchMs,fitMs,zoomMs,modelNodes:state.nodes.length,modelEdges:state.connections.length};
   },count);
   console.log("BENCHMARK "+browserName+" "+JSON.stringify(result));
   assert.equal(result.renderedNodes,count,"all synthetic equipment must render");
@@ -148,6 +153,8 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
   assert.equal(result.modelNodes,count,"no nodes lost during navigation");
   assert.equal(result.modelEdges,count-1,"no connections lost during navigation");
   assert(result.searchFound,"search must find the final equipment record");
+  assert.equal(result.poolCount,Math.min(count,100),"equipment panel must limit initial rendering");
+  assert(result.poolFound,"equipment panel search must include records beyond the initial display");
  }
  assert.deepEqual(benchErrors,[],"benchmark must not produce runtime errors");
  await bench.close();
