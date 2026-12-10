@@ -15,7 +15,7 @@ function isEditorPage(){return new URLSearchParams(location.search).get("mode")!
 
     if (!document.querySelector('script[data-nx-smart-tools="1"]')) {
       const script = document.createElement("script");
-      script.src = "one_line_smart_tools.js?v=2";
+      script.src = "one_line_smart_tools.js?v=20261210-properties";
       script.defer = true;
       script.dataset.nxSmartTools = "1";
       document.head.appendChild(script);
