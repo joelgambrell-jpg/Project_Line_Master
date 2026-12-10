@@ -999,3 +999,12 @@ body.one-line-standalone-page .workspace:not(.c2-details-hidden) .properties{dis
 .c2-check-list{display:grid;gap:2px}
 .c2-check-row{border-top:1px solid #3e4650;padding:5px 0;font-size:12px}
 .c2-check-row span{overflow-wrap:anywhere}
+
+/* Tap-to-place equipment */
+.pool-item[role="button"]{cursor:pointer;position:relative;flex-wrap:wrap}
+.pool-item.c2-placement-selected{outline:2px solid #69b5ff;outline-offset:-2px;background:#20364c}
+.c2-pool-action{font-size:11px;font-weight:700;color:#a9d4ff;white-space:nowrap;margin-left:auto}
+.canvas-viewport.c2-placement-mode{cursor:crosshair}
+.canvas-toolbar [data-action="cancel-placement"][hidden]{display:none!important}
+.canvas-toolbar:has([data-action="cancel-placement"]:not([hidden])){height:auto;min-height:42px;flex-basis:auto;display:flex;flex-wrap:wrap;padding:6px 10px}
+.canvas-toolbar:has([data-action="cancel-placement"]:not([hidden])) [data-role="canvas-hint"]{white-space:normal;flex:1;min-width:140px;color:#b9dcff}
