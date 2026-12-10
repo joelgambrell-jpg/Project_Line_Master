@@ -1008,3 +1008,13 @@ body.one-line-standalone-page .workspace:not(.c2-details-hidden) .properties{dis
 .canvas-toolbar [data-action="cancel-placement"][hidden]{display:none!important}
 .canvas-toolbar:has([data-action="cancel-placement"]:not([hidden])){height:auto;min-height:42px;flex-basis:auto;display:flex;flex-wrap:wrap;padding:6px 10px}
 .canvas-toolbar:has([data-action="cancel-placement"]:not([hidden])) [data-role="canvas-hint"]{white-space:normal;flex:1;min-width:140px;color:#b9dcff}
+
+/* Contextual connection editing, shown only for a selected line. */
+.c2-connection-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px 10px;background:#192838;border-bottom:1px solid #52677d;color:#eef4fa;flex:none}
+.c2-connection-actions[hidden]{display:none!important}
+.c2-connection-actions strong{font-size:13px;margin-right:auto;overflow-wrap:anywhere}
+.c2-connection-actions button{min-height:34px;white-space:normal}
+.c2-connection-actions [data-action="remove-connection"]{color:#ffd3d3}
+.c2-connection-actions button:disabled{opacity:.45}
+.connection{pointer-events:stroke}
+@media(pointer:coarse){.c2-connection-actions button{min-height:44px}.bend-handle{stroke-width:3px}}
