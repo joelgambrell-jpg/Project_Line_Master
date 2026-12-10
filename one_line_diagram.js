@@ -655,6 +655,7 @@
       pinch: null,
 
       connectStart: null,
+      placementId: null,
 
       gridOn: true,
 
@@ -1162,6 +1163,7 @@
                 </button>
 
                 <button type="button" class="small-link" data-action="toggle-properties" aria-expanded="true">Hide details</button>
+                <button type="button" class="btn tool" data-action="cancel-placement" hidden>Cancel placement</button>
                 <span data-role="canvas-hint">
                   Drag to pan · Scroll to zoom
                 </span>
@@ -1702,6 +1704,7 @@
     }
     if (quickResult) addListener(instance, quickResult, "change", () => { if(quickResult.value) quickFind(instance); });
     bindAction(instance,"toggle-properties",()=>{instance.propertiesHidden=!instance.propertiesHidden;const w=instance.elements.workspace;if(w)w.classList.toggle("c2-details-hidden",instance.propertiesHidden);const b=queryAction(root,"toggle-properties");if(b){b.textContent=instance.propertiesHidden?"Show details":"Hide details";b.setAttribute("aria-expanded",String(!instance.propertiesHidden));}requestAnimationFrame(()=>applyTransform(instance));});
+    bindAction(instance,"cancel-placement",()=>{setTool(instance,"select");renderPool(instance);});
     bindAction(instance,"quick-find",()=>quickFind(instance));
     bindAction(instance,"check-diagram",()=>showDiagramCheck(instance));
     bindAction(instance,"trace-up",()=>traceEquipment(instance,"upstream"));
@@ -2039,8 +2042,10 @@
         function handleCanvasClick(event) {
           if (
             event.target === elements.svg ||
-            event.target === elements.grid
+            event.target === elements.grid ||
+            (instance.placementId && !event.target.closest(".node,.connection,.label-item,.resize-handle,.bend-handle,.port"))
           ) {
+            if(instance.placementId){placeEquipmentAt(instance,instance.placementId,getWorldPoint(instance,event.clientX,event.clientY));return;}
             instance.selection = [];
             instance.connectStart = null;
 
@@ -2325,6 +2330,7 @@
   function loadDiagram(instance, diagramId) {
     if(!flushPendingLocalSave(instance)){if(instance.elements.diagramSelect)instance.elements.diagramSelect.value=instance.diagramId;return false;}
     instance.trace = null;
+    instance.placementId=null;
     instance.diagramId = diagramId || "overall";
 
     const savedLayout = storageLoad(instance);
@@ -3012,6 +3018,9 @@
         );
 
       item.draggable = !placed;
+      item.tabIndex=0;item.setAttribute("role","button");item.setAttribute("aria-label",(placed?"Locate ":"Place ")+equipmentId);
+      item.classList.toggle("c2-placement-selected",instance.placementId===equipmentId);
+      item.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();item.click();}});
 
       const accent = document.createElement("span");
       accent.className = "pool-accent";
@@ -3055,6 +3064,7 @@
       item.appendChild(accent);
       item.appendChild(description);
       item.appendChild(percentage);
+      const action=document.createElement("span");action.className="c2-pool-action";action.textContent=placed?"Locate":instance.placementId===equipmentId?"Selected":"Place";item.appendChild(action);
 
       if (!placed) {
         item.addEventListener(
@@ -3072,8 +3082,9 @@
         "click",
         function handlePoolItemClick() {
           if (!placed) {
-            return;
+            setTool(instance,"select");instance.placementId=equipmentId;updateCanvasHint(instance);renderPool(instance);return;
           }
+          setTool(instance,"select");
 
           instance.selection = [
             {
@@ -5188,72 +5199,22 @@
   // 29. EQUIPMENT DROP
   // ==============================================================
 
-  function handleEquipmentDrop(instance, event) {
-    if (!canEdit(instance)) {
-      return;
-    }
-
-    event.preventDefault();
-
-    const equipmentId =
-      event.dataTransfer.getData(
-        "text/equipment-id"
-      );
-
-    if (
-      !equipmentId ||
-      instance.state.nodes.some(
-        function alreadyPlaced(node) {
-          return node.id === equipmentId;
-        }
-      )
-    ) {
-      return;
-    }
-
+  function placeEquipmentAt(instance,equipmentId,point){
+    if(!canEdit(instance)||!equipmentId||!getEquipment(instance,equipmentId))return false;
+    if(instance.state.nodes.some(n=>String(n.id)===String(equipmentId))){showToast(instance,"Equipment already placed.");setTool(instance,"select");renderPool(instance);return false;}
+    if(!getVisibleEquipmentIds(instance).has(String(equipmentId))){showToast(instance,"Equipment is outside the current filter.");return false;}
+    if(instance.state.collapsed){showToast(instance,"Expand phases before placing equipment.");return false;}
     checkpoint(instance);
-
-    const point = getWorldPoint(
-      instance,
-      event.clientX,
-      event.clientY
-    );
-
-    instance.state.nodes.push(
-      createNode(
-        equipmentId,
-        snapValue(
-          instance,
-          point.x - DEFAULT_NODE_WIDTH / 2
-        ),
-        snapValue(
-          instance,
-          point.y - DEFAULT_NODE_HEIGHT / 2
-        )
-      )
-    );
-
-    instance.selection = [
-      {
-        kind: "node",
-        id: equipmentId
-      }
-    ];
-
-    queueSave(instance);
-    render(instance);
-
-    /*
-     * Recalculate the complete drawing bounds whenever
-     * equipment is added. As the drawing grows, the
-     * equipment automatically scales down so everything
-     * remains visible inside the white workspace.
-     */
-    requestAnimationFrame(
-      function fitAfterEquipmentDrop() {
-        fitDiagramInstance(instance);
-      }
-    );
+    instance.state.nodes.push(createNode(equipmentId,snapValue(instance,point.x-DEFAULT_NODE_WIDTH/2),snapValue(instance,point.y-DEFAULT_NODE_HEIGHT/2)));
+    instance.selection=[{kind:"node",id:equipmentId}];
+    setTool(instance,"select");queueSave(instance);render(instance);
+    showToast(instance,equipmentId+" placed. Drag to reposition or select another item.");
+    return true;
+  }
+  function handleEquipmentDrop(instance,event){
+    if(!canEdit(instance))return;
+    event.preventDefault();
+    placeEquipmentAt(instance,event.dataTransfer.getData("text/equipment-id"),getWorldPoint(instance,event.clientX,event.clientY));
   }
   // ==============================================================
   // 30. ZOOM, PAN, GRID, AND FIT
@@ -5658,7 +5619,7 @@
 
     const onObject = event.target && event.target.closest &&
       event.target.closest(".node,.zone,.label-item,.connection,.port,.resize-handle,.bend-handle");
-    if (instance.touchPointers.size === 1 && !onObject && (instance.mode === "view" || instance.tool === "select" || instance.tool === "connect")) {
+    if (instance.touchPointers.size === 1 && !instance.placementId && !onObject && (instance.mode === "view" || instance.tool === "select" || instance.tool === "connect")) {
       instance.pan = {
         startX: event.clientX,
         startY: event.clientY,
@@ -5669,6 +5630,7 @@
     }
 
     if (instance.touchPointers.size >= 2) {
+      if(instance.placementId){instance.placementId=null;updateCanvasHint(instance);renderPool(instance);}
       event.preventDefault();
       event.stopPropagation();
 
@@ -5820,7 +5782,7 @@
     const onObject = event.target && event.target.closest &&
       event.target.closest(".node,.zone,.label-item,.connection,.port,.resize-handle,.bend-handle");
     const shouldPan =
-      (event.button === 0 && !onObject && (instance.mode === "view" || instance.tool === "select" || instance.tool === "connect")) ||
+      (event.button === 0 && !instance.placementId && !onObject && (instance.mode === "view" || instance.tool === "select" || instance.tool === "connect")) ||
       event.button === 1 ||
       event.button === 2 ||
       event.shiftKey;
@@ -6126,6 +6088,9 @@
 
   function updateCanvasHint(instance){
     const hint=queryRole(instance.root,"canvas-hint");if(!hint)return;
+    const cancel=queryAction(instance.root,"cancel-placement");if(cancel)cancel.hidden=!instance.placementId;
+    instance.elements.viewport?.classList.toggle("c2-placement-mode",!!instance.placementId);
+    if(instance.placementId){hint.textContent="Place "+instance.placementId+" — click or tap empty drawing space.";return;}
     hint.textContent=instance.tool==="connect"?(instance.connectStart?"From "+instance.connectStart+" — select receiving equipment. Esc cancels.":"Select the equipment supplying the connection. Esc cancels."):"Drag blank space to move · Scroll to zoom · Click equipment for details";
   }
   function setTool(instance, toolName) {
@@ -6134,6 +6099,7 @@
     }
 
     instance.tool = toolName;
+    instance.placementId=null;
     instance.connectStart = null;
     updateCanvasHint(instance);
 
