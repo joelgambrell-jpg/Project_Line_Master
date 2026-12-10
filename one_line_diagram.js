@@ -628,6 +628,8 @@
       tool: "select",
 
       poolTab: "all",
+      poolLimit: 100,
+      poolQueryKey: "",
 
       visibleFilter: "all",
 
@@ -2986,6 +2988,9 @@
       }
     );
 
+    const queryKey=JSON.stringify([instance.projectId,instance.buildingId,instance.diagramId,instance.visibleFilter,instance.poolTab,searchText]);
+    if(instance.poolQueryKey!==queryKey){instance.poolLimit=100;instance.poolQueryKey=queryKey;elements.poolList.scrollTop=0;}
+    const previousScroll=elements.poolList.scrollTop;
     elements.poolCount.textContent = String(list.length);
     elements.poolList.innerHTML = "";
 
@@ -2997,7 +3002,7 @@
       elements.poolList.appendChild(empty);
     }
 
-    list.forEach(function renderPoolItem(equipment) {
+    list.slice(0,instance.poolLimit).forEach(function renderPoolItem(equipment) {
       const equipmentId = String(getEquipmentId(equipment));
       const placed = placedIds.has(equipmentId);
       const percent = getCompletionPercent(equipment);
@@ -3098,6 +3103,11 @@
       elements.poolList.appendChild(item);
     });
 
+    if(list.length>instance.poolLimit){
+      const more=document.createElement("button");more.type="button";more.className="btn ghost full c2-pool-more";more.textContent="Show more ("+instance.poolLimit+" of "+list.length+")";
+      more.addEventListener("click",()=>{instance.poolLimit+=100;renderPool(instance);});elements.poolList.appendChild(more);
+    }
+    elements.poolList.scrollTop=previousScroll;
     const shouldHidePool =
       instance.poolHidden ||
       (
