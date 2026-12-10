@@ -989,3 +989,13 @@ body.one-line-standalone-page .workspace:not(.c2-details-hidden) .properties{dis
  body.one-line-standalone-page .workspace .pool,body.one-line-standalone-page .workspace .properties{max-height:300px;min-height:0}
  body.one-line-standalone-page .workspace.pool-hidden .pool{display:none}
 }
+
+/* Read-only drawing check results. */
+.c2-check-results{flex:1 1 100%;min-width:0;max-height:230px;overflow:auto;background:#22262d;border:1px solid #515b69;border-radius:6px;padding:8px 10px}
+.c2-check-results[hidden]{display:none!important}
+.c2-check-head,.c2-check-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.c2-check-head strong{font-size:13px}
+.c2-check-results p{font-size:11px;color:#c4cbd5;margin:5px 0 8px}
+.c2-check-list{display:grid;gap:2px}
+.c2-check-row{border-top:1px solid #3e4650;padding:5px 0;font-size:12px}
+.c2-check-row span{overflow-wrap:anywhere}
