@@ -1177,7 +1177,9 @@
           <select data-role="quick-result" aria-label="Choose equipment"><option value="">Choose equipment</option></select>
           <button type="button" data-action="quick-find" class="btn tool">Find</button>
           <details class="c2-trace-menu"><summary class="btn tool">Trace connections</summary><div class="c2-trace-options"><button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Toward source</button><button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Toward loads</button><button type="button" data-action="trace-clear" class="btn tool">Clear trace</button></div></details>
+          <button type="button" data-action="check-diagram" class="btn tool">Check diagram</button>
           <span data-role="trace-status" aria-live="polite"></span>
+          <section class="c2-check-results" data-role="check-results" hidden aria-live="polite"></section>
         </div>
         <div
           class="canvas-viewport"
@@ -1699,6 +1701,7 @@
     if (quickResult) addListener(instance, quickResult, "change", () => { if(quickResult.value) quickFind(instance); });
     bindAction(instance,"toggle-properties",()=>{instance.propertiesHidden=!instance.propertiesHidden;const w=instance.elements.workspace;if(w)w.classList.toggle("c2-details-hidden",instance.propertiesHidden);const b=queryAction(root,"toggle-properties");if(b){b.textContent=instance.propertiesHidden?"Show details":"Hide details";b.setAttribute("aria-expanded",String(!instance.propertiesHidden));}requestAnimationFrame(()=>applyTransform(instance));});
     bindAction(instance,"quick-find",()=>quickFind(instance));
+    bindAction(instance,"check-diagram",()=>showDiagramCheck(instance));
     bindAction(instance,"trace-up",()=>traceEquipment(instance,"upstream"));
     bindAction(instance,"trace-down",()=>traceEquipment(instance,"downstream"));
     bindAction(instance,"trace-clear",()=>{instance.trace=null;applyTrace(instance);});
@@ -3687,7 +3690,8 @@
         const points = routeConnection(
           fromNode,
           toNode,
-          connection.bends || []
+          connection.bends || [],
+          instance.state.nodes
         );
 
         const path = createSvgElement("path", {
@@ -3772,66 +3776,28 @@
     );
   }
 
-  function routeConnection(fromNode, toNode, bends) {
-    const fromCenter = {
-      x: fromNode.x + fromNode.w / 2,
-      y: fromNode.y + fromNode.h / 2
-    };
-
-    const toCenter = {
-      x: toNode.x + toNode.w / 2,
-      y: toNode.y + toNode.h / 2
-    };
-
-    if (bends.length) {
-      return [
-        fromCenter,
-        ...bends,
-        toCenter
-      ];
+  // Route only the visual line, never alter its modeled endpoints or saved bends.
+  function routeConnection(fromNode,toNode,bends,allNodes=[]){
+    const a={x:fromNode.x+fromNode.w/2,y:fromNode.y+fromNode.h/2};
+    const b={x:toNode.x+toNode.w/2,y:toNode.y+toNode.h/2};
+    if(bends.length)return [a,...bends,b];
+    const obstacles=allNodes.filter(n=>n!==fromNode&&n!==toNode).map(n=>({l:n.x-12,r:n.x+n.w+12,t:n.y-12,b:n.y+n.h+12}));
+    const xs=[(a.x+b.x)/2,a.x,b.x],ys=[(a.y+b.y)/2,a.y,b.y];
+    // Only nearby obstacles contribute candidate channels, keeping search bounded.
+    for(const r of obstacles){if(r.r>=Math.min(a.x,b.x)-80&&r.l<=Math.max(a.x,b.x)+80&&r.b>=Math.min(a.y,b.y)-80&&r.t<=Math.max(a.y,b.y)+80){xs.push(r.l-8,r.r+8);ys.push(r.t-8,r.b+8);}}
+    const channels=(v,mid)=>[...new Set(v)].sort((x,y)=>Math.abs(x-mid)-Math.abs(y-mid)).slice(0,24);
+    let best=null,bestScore=Infinity;
+    function check(points){
+      const p=points.filter((q,i)=>!i||q.x!==points[i-1].x||q.y!==points[i-1].y);
+      let score=0;
+      for(let i=1;i<p.length;i++){const u=p[i-1],v=p[i];score+=Math.abs(u.x-v.x)+Math.abs(u.y-v.y)+8;
+        for(const r of obstacles){const hit=u.x===v.x?u.x>r.l&&u.x<r.r&&Math.max(u.y,v.y)>r.t&&Math.min(u.y,v.y)<r.b:u.y>r.t&&u.y<r.b&&Math.max(u.x,v.x)>r.l&&Math.min(u.x,v.x)<r.r;if(hit)score+=100000;}
+      }
+      if(score<bestScore){best=p;bestScore=score;}
     }
-
-    const horizontalDistance = Math.abs(
-      toCenter.x - fromCenter.x
-    );
-
-    const verticalDistance = Math.abs(
-      toCenter.y - fromCenter.y
-    );
-
-    if (horizontalDistance >= verticalDistance) {
-      const middleX =
-        (fromCenter.x + toCenter.x) / 2;
-
-      return [
-        fromCenter,
-        {
-          x: middleX,
-          y: fromCenter.y
-        },
-        {
-          x: middleX,
-          y: toCenter.y
-        },
-        toCenter
-      ];
-    }
-
-    const middleY =
-      (fromCenter.y + toCenter.y) / 2;
-
-    return [
-      fromCenter,
-      {
-        x: fromCenter.x,
-        y: middleY
-      },
-      {
-        x: toCenter.x,
-        y: middleY
-      },
-      toCenter
-    ];
+    for(const x of channels(xs,(a.x+b.x)/2))check([a,{x,y:a.y},{x,y:b.y},b]);
+    for(const y of channels(ys,(a.y+b.y)/2))check([a,{x:a.x,y},{x:b.x,y},b]);
+    return best||[a,b];
   }
 
   function createPathData(points) {
@@ -3868,7 +3834,7 @@
 
       showToast(
         instance,
-        "Select the second equipment item."
+        "Now select the equipment this connection feeds."
       );
 
       render(instance);
@@ -6057,6 +6023,28 @@
   }
 
   // Quick navigation uses current modeled equipment and does not change saved topology.
+  function validateDiagram(state){
+    const issues=[], ids=new Set(), links=new Set(), connected=new Set();
+    for(const n of state.nodes){const id=String(n.id||"");if(!id)issues.push({message:"Equipment has no ID.",ids:[]});else if(ids.has(id))issues.push({message:"Duplicate equipment ID: "+id,ids:[id]});ids.add(id);}
+    for(const c of state.connections){const a=String(c.from||""),b=String(c.to||"");
+      if(!a||!b||!ids.has(a)||!ids.has(b)){issues.push({message:"Connection references missing equipment: "+(a||"(blank)")+" → "+(b||"(blank)"),ids:[a,b].filter(x=>x&&ids.has(x))});continue;}
+      if(a===b){issues.push({message:"Equipment connected to itself: "+a,ids:[a]});continue;}
+      const key=JSON.stringify([a,b].sort());if(links.has(key))issues.push({message:"Repeated connection: "+a+" ↔ "+b,ids:[a,b]});links.add(key);connected.add(a);connected.add(b);
+    }
+    for(const id of ids)if(id&&!connected.has(id))issues.push({message:"No modeled connection: "+id,ids:[id]});
+    return issues;
+  }
+  function showDiagramCheck(instance){
+    const panel=queryRole(instance.root,"check-results");if(!panel)return;
+    const issues=validateDiagram(instance.state);panel.replaceChildren();panel.hidden=false;
+    const head=document.createElement("div");head.className="c2-check-head";const label=document.createElement("strong");label.textContent=issues.length?issues.length+" items to review":"No modeled connection issues found";head.appendChild(label);
+    const close=document.createElement("button");close.type="button";close.className="btn tool";close.textContent="Close";close.onclick=()=>{panel.hidden=true;};head.appendChild(close);panel.appendChild(head);
+    const note=document.createElement("p");note.textContent="Drawing checks only. Unconnected or repeated items may be intentional. This is not electrical design or safety verification.";panel.appendChild(note);
+    const list=document.createElement("div");list.className="c2-check-list";
+    for(const issue of issues){const row=document.createElement("div");row.className="c2-check-row";const text=document.createElement("span");text.textContent=issue.message;row.appendChild(text);
+      if(issue.ids.length){const locate=document.createElement("button");locate.type="button";locate.className="btn tool";locate.textContent="Locate";locate.onclick=()=>{const allowed=getVisibleEquipmentIds(instance);if(instance.state.collapsed||issue.ids.some(id=>!allowed.has(id))){showToast(instance,"Expand phases and adjust the equipment filter first.");return;}instance.selection=issue.ids.map(id=>({kind:"node",id}));render(instance);fitEquipmentInstance(instance,issue.ids);};row.appendChild(locate);}list.appendChild(row);
+    }panel.appendChild(list);
+  }
   function refreshQuickSearch(instance){
     const input=queryRole(instance.root,"quick-search"), result=queryRole(instance.root,"quick-result");
     if(!input||!result)return;
