@@ -739,7 +739,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.8</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.9</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -797,9 +797,9 @@
 
         <section class="control-strip">
           <label>
-            Project / Building
+            Current building
 
-            <select data-role="building-select">
+            <select data-role="building-select" disabled title="Building is supplied by the project context">
               <option value="${escapeHtml(instance.buildingId)}">
                 Building ${escapeHtml(instance.buildingId)}
               </option>
@@ -807,21 +807,22 @@
           </label>
 
           <label>
-            Diagram
+            Drawing
 
-            <select data-role="diagram-select">
+            <select data-role="diagram-select" aria-label="Drawing to edit">
               ${createDiagramOptions(instance)}
             </select>
           </label>
 
           <label>
-            Visible Equipment
+            Display filter
 
-            <select data-role="view-select">
+            <select data-role="view-select" aria-label="Filter equipment in current drawing">
               ${createVisibleEquipmentOptions(instance)}
             </select>
           </label>
 
+          <span class="c2-drawing-context" data-role="drawing-context" aria-live="polite"></span>
           <div class="tool-group primary-tools">
             <button
               type="button"
@@ -1832,11 +1833,13 @@
         elements.viewSelect,
         "change",
         function handleViewChange() {
+          if(instance.diagramId!=="overall"){elements.viewSelect.value=instance.visibleFilter;return;}
+          if(instance.drag)cancelDrag(instance);
           instance.visibleFilter = elements.viewSelect.value;
-          instance.selection = [];
-
+          instance.selection = [];instance.trace=null;instance.multiSelect=false;setTool(instance,"select");
           render(instance);
           fitDiagramInstance(instance);
+          showToast(instance,instance.visibleFilter==="all"?"Showing all equipment.":"Display filtered to "+formatDiagramName(instance.visibleFilter)+". Drawing contents unchanged.");
         }
       );
     }
@@ -2313,6 +2316,8 @@
     instance.history = [];
     instance.future = [];
     instance.connectStart = null;
+    const search=queryRole(instance.root,"quick-search");if(search)search.value="";
+    if(instance.elements.poolSearch)instance.elements.poolSearch.value="";
 
     instance.transform = {
       x: 0,
@@ -2488,6 +2493,15 @@
     select.appendChild(option);
   }
 
+  function updateDrawingContext(instance){
+    const status=queryRole(instance.root,"drawing-context");if(!status)return;
+    const filter=instance.visibleFilter||"all";
+    const full=filter==="all"||filter===instance.diagramId;
+    status.textContent=full?"Showing all equipment for this drawing":"Filtered display · "+formatDiagramName(filter)+" only";
+    status.classList.toggle("is-filtered",!full);
+    const select=instance.elements.viewSelect;if(select){select.disabled=instance.diagramId!=="overall";select.title=select.disabled?"Phase drawings display their assigned phase. Change Drawing to edit another phase.":"Filters the current drawing without changing its saved contents.";
+    }
+  }
   function updateSubtitle(instance) {
     if (!instance.elements.subtitle) {
       return;
@@ -2671,6 +2685,7 @@
   // ==============================================================
 
   function render(instance) {
+    updateDrawingContext(instance);
     updateCanvasHint(instance);
     updateConnectionActions(instance);
     updateContextTools(instance);
