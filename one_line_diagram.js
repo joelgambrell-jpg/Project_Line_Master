@@ -739,7 +739,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.5</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.6</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -1057,12 +1057,12 @@
   function createPoolMarkup() {
     return `
       <aside
-        class="pool panel"
+        class="pool panel nx-unplaced-equipment-pool"
         data-role="pool-panel"
       >
         <div class="panel-head">
           <div>
-            <strong>Equipment</strong>
+            <strong>Equipment</strong><span data-role="pool-progress" class="c2-pool-progress"></span>
 
             <span
               class="count"
@@ -1085,7 +1085,9 @@
         <div class="pool-search">
           <input
             data-role="pool-search"
-            placeholder="Search equipment..."
+            aria-label="Search equipment list"
+            type="search"
+            placeholder="Search ID or type..."
             autocomplete="off"
           />
         </div>
@@ -1094,7 +1096,7 @@
           <button
             type="button"
             class="pool-tab active"
-            data-pool-tab="all"
+            data-pool-tab="all" aria-pressed="true"
           >
             All
           </button>
@@ -1102,15 +1104,7 @@
           <button
             type="button"
             class="pool-tab"
-            data-pool-tab="placed"
-          >
-            Placed
-          </button>
-
-          <button
-            type="button"
-            class="pool-tab"
-            data-pool-tab="unplaced"
+            data-pool-tab="unplaced" aria-pressed="false"
           >
             Unplaced
           </button>
@@ -1659,6 +1653,7 @@
                   "active",
                   tabButton === button
                 );
+                tabButton.setAttribute("aria-pressed",String(tabButton===button));
               }
             );
 
@@ -1797,13 +1792,13 @@
     bindAction(instance, "hide-pool", function handleHidePool() {
       instance.poolHidden = true;
       renderPool(instance);
-      fitDiagramInstance(instance);
+      requestAnimationFrame(()=>applyTransform(instance));
     });
 
     bindAction(instance, "show-pool", function handleShowPool() {
       instance.poolHidden = false;
       renderPool(instance);
-      fitDiagramInstance(instance);
+      requestAnimationFrame(()=>applyTransform(instance));
     });
 
     bindAction(
@@ -2966,7 +2961,10 @@
       ? elements.poolSearch.value.toLowerCase().trim()
       : "";
 
-    const list = getVisibleEquipment(instance).filter(
+    const visible=getVisibleEquipment(instance);
+    const remaining=visible.filter(e=>!placedIds.has(String(getEquipmentId(e)))).length;
+    const progress=queryRole(instance.root,"pool-progress");if(progress)progress.textContent=remaining+" to place · "+(visible.length-remaining)+" placed";
+    const list = visible.filter(
       function filterPoolEquipment(equipment) {
         const equipmentId = String(getEquipmentId(equipment));
         const placed = placedIds.has(equipmentId);
@@ -3007,7 +3005,7 @@
     if (!list.length) {
       const empty = document.createElement("div");
       empty.className = "pool-empty";
-      empty.textContent = "No equipment in this view.";
+      empty.textContent=searchText?"No matching equipment. Clear or change your search.":instance.poolTab==="unplaced"?(visible.length?"All equipment in this view has been placed.":"No equipment in this view."):"No equipment in this view.";
 
       elements.poolList.appendChild(empty);
     }
@@ -3118,12 +3116,8 @@
       more.addEventListener("click",()=>{instance.poolLimit+=100;renderPool(instance);});elements.poolList.appendChild(more);
     }
     elements.poolList.scrollTop=previousScroll;
-    const shouldHidePool =
-      instance.poolHidden ||
-      (
-        instance.poolTab === "unplaced" &&
-        !list.length
-      );
+    const shouldHidePool=instance.poolHidden;
+    const show=queryAction(instance.root,"show-pool");if(show){show.hidden=!shouldHidePool;show.setAttribute("aria-expanded",String(!shouldHidePool));}
 
     elements.workspace.classList.toggle(
       "pool-hidden",
