@@ -127,6 +127,23 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  const load=interaction.locator('.node[data-equipment-id="LOAD"] .body');
  await source.tap();
  assert.equal(await interaction.locator(".nx-equipment-dialog").isVisible(),false,"editor selection must not open the record");
+ const advancedProperties=interaction.locator('[data-role="advanced-properties"]');
+ assert.equal(await advancedProperties.evaluate(el=>el.open),false,"drawing appearance must start collapsed");
+ assert.equal(await interaction.locator('[data-role="property-locked"]').isVisible(),true,"position lock must remain directly accessible");
+ await advancedProperties.locator("summary").tap();
+ assert.equal(await interaction.locator('[data-role="property-width"]').isVisible(),true,"advanced drawing dimensions must remain available");
+ await advancedProperties.locator("summary").tap();
+ await interaction.locator('[data-action="multi-select"]').tap();
+ // The existing source selection remains selected when entering multi-selection.
+ await load.tap();
+ assert.equal(await interaction.locator('[data-role="multi-count"]').innerText(),"2 selected","touch multi-selection must not require modifier keys");
+ assert.equal(await interaction.locator('[data-action="align-top"]').isEnabled(),true);
+ assert.equal(await interaction.locator('[data-action="distribute-horizontal"]').isEnabled(),false,"spacing requires at least three movable items");
+ assert.equal(await interaction.locator('[data-role="context-properties"]').isVisible(),false,"single-item properties must be hidden in multi-select mode");
+ await interaction.locator('[data-action="finish-multiple"]').tap();
+ assert.equal(await interaction.locator('[data-role="multi-actions"]').isVisible(),false);
+ await source.tap();
+
  await interaction.locator('[data-action="selected-record"]').tap();
  await interaction.locator(".nx-equipment-dialog").waitFor({state:"visible"});
  await interaction.locator(".nx-equipment-dialog header [data-equipment-close]").tap();
