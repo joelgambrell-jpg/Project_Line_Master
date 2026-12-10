@@ -739,7 +739,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.3</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.4</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -1170,7 +1170,7 @@
         <div class="c2-navigation" data-role="quick-navigation">
           <input type="search" data-role="quick-search" placeholder="Find equipment by ID or type" aria-label="Find equipment">
           <select data-role="quick-result" aria-label="Choose equipment"><option value="">Choose equipment</option></select>
-          <button type="button" data-action="quick-find" class="btn tool">Find</button>
+          <button type="button" data-action="quick-find" class="btn tool">Find</button><button type="button" data-action="quick-clear" class="btn tool" hidden>Clear search</button><span data-role="quick-match-count" aria-live="polite"></span>
           <details class="c2-trace-menu"><summary class="btn tool">Trace connections</summary><div class="c2-trace-options"><button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Toward source</button><button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Toward loads</button><button type="button" data-action="trace-clear" class="btn tool">Clear trace</button></div></details>
           <button type="button" data-action="check-diagram" class="btn tool">Check diagram</button>
           <span data-role="trace-status" aria-live="polite"></span>
@@ -1703,6 +1703,7 @@
     bindAction(instance,"remove-connection",()=>{const c=selectedConnection(instance);if(c&&window.confirm("Remove connection from "+c.from+" to "+c.to+"? Equipment will remain.")){removeSelected(instance);showToast(instance,"Connection removed. Undo to restore.");}});
     bindAction(instance,"close-connection",()=>{instance.selection=[];render(instance);});
     bindAction(instance,"quick-find",()=>quickFind(instance));
+    bindAction(instance,"quick-clear",()=>{const input=queryRole(instance.root,"quick-search");if(input){input.value="";refreshQuickSearch(instance);input.focus();}});
     bindAction(instance,"check-diagram",()=>showDiagramCheck(instance));
     bindAction(instance,"trace-up",()=>traceEquipment(instance,"upstream"));
     bindAction(instance,"trace-down",()=>traceEquipment(instance,"downstream"));
@@ -6069,24 +6070,35 @@
     }panel.appendChild(list);
   }
   function refreshQuickSearch(instance){
-    const input=queryRole(instance.root,"quick-search"), result=queryRole(instance.root,"quick-result");
+    const input=queryRole(instance.root,"quick-search"),result=queryRole(instance.root,"quick-result");
     if(!input||!result)return;
-    const previous=result.value, term=input.value.trim().toLowerCase();
-    const allowed=getVisibleEquipmentIds(instance);
+    const previous=result.value,term=input.value.trim().toLowerCase(),allowed=getVisibleEquipmentIds(instance);
     const entries=instance.state.nodes.filter(n=>allowed.has(String(n.id))).map(n=>({id:String(n.id),type:getEquipmentType(getEquipment(instance,n.id)||{})})).filter(n=>(n.id+" "+n.type).toLowerCase().includes(term));
-    result.replaceChildren(new Option(entries.length?"Choose equipment":"No matching equipment",""));
-    for(const n of entries)result.add(new Option(n.id+" — "+n.type,n.id));
-    if(entries.some(n=>n.id===previous))result.value=previous;
+    const rank=n=>n.id.toLowerCase()===term?0:n.id.toLowerCase().startsWith(term)?1:2;
+    if(term)entries.sort((a,b)=>rank(a)-rank(b)||a.id.localeCompare(b.id,undefined,{numeric:true}));
+    const exact=term?entries.find(n=>n.id.toLowerCase()===term):null;
+    const displayed=entries.slice(0,100);
+    if(previous&&!displayed.some(n=>n.id===previous)){const retained=entries.find(n=>n.id===previous);if(retained)displayed.push(retained);}
+    result.replaceChildren(new Option(entries.length?(term?"Choose match":"Search or choose equipment"):"No matching equipment",""));
+    for(const n of displayed)result.add(new Option(n.id+" — "+n.type,n.id));
+    if(exact)result.value=exact.id;
     else if(entries.length===1)result.value=entries[0].id;
+    else if(displayed.some(n=>n.id===previous))result.value=previous;
+    const count=queryRole(instance.root,"quick-match-count");
+    if(count)count.textContent=term?(entries.length?entries.length+" match"+(entries.length===1?"":"es")+(entries.length>100?" · refine search":""):"No matches"):(entries.length>100?"Type to find any of "+entries.length+" items":"");
+    const clear=queryAction(instance.root,"quick-clear");if(clear)clear.hidden=!term;
+    const find=queryAction(instance.root,"quick-find");if(find)find.disabled=!entries.length;
   }
   function quickFind(instance){
     const result=queryRole(instance.root,"quick-result");
     if(!result)return;
-    const id=result.value || (result.options.length===2?result.options[1].value:"");
-    if(!id){showToast(instance,"Choose matching equipment first.");return;}
+    const id=result.value||(result.options.length===2?result.options[1].value:"");
+    if(!id){result.focus();showToast(instance,"Choose an equipment match or enter its exact ID.");return;}
     if(instance.state.collapsed){showToast(instance,"Expand phases before finding individual equipment.");return;}
+    if(canEdit(instance))setTool(instance,"select");
     instance.selection=[{kind:"node",id}];
     render(instance);fitEquipmentInstance(instance,[id]);
+    showToast(instance,"Located "+id+".");
   }
   function traceEquipment(instance,direction){
     const selected=instance.selection.find(s=>s.kind==="node");
@@ -6298,7 +6310,9 @@
       return;
     }
 
-    if(event.defaultPrevented||document.activeElement?.closest?.("input,select,textarea,[contenteditable=true],dialog"))return;
+    if(event.defaultPrevented)return;
+    if(event.key==="Escape"&&(instance.placementId||instance.tool==="connect")&&!document.activeElement?.closest?.("dialog")){event.preventDefault();instance.selection=[];setTool(instance,"select");render(instance);return;}
+    if(document.activeElement?.closest?.("input,select,textarea,[contenteditable=true],dialog"))return;
     const key = event.key.toLowerCase();
 
     if (
