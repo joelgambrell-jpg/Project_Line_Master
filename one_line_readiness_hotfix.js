@@ -136,56 +136,6 @@
     return information;
   }
 
-  function getNodeGeometry(group) {
-    const information = decorateNode(group);
-
-    try {
-      const matrix =
-        group.transform &&
-        group.transform.baseVal
-          ? group.transform.baseVal.consolidate()
-          : null;
-
-      const box = group.getBBox();
-
-      return {
-        id: information.id,
-        readiness: information.readiness,
-        x:
-          (matrix ? matrix.matrix.e : 0) +
-          box.x +
-          box.width / 2,
-        y:
-          (matrix ? matrix.matrix.f : 0) +
-          box.y +
-          box.height / 2
-      };
-    } catch (error) {
-      return null;
-    }
-  }
-
-  function nearestNode(point, nodes) {
-    let winner = null;
-    let smallestDistance = Infinity;
-
-    nodes.forEach(function compareNode(node) {
-      const xDifference = point.x - node.x;
-      const yDifference = point.y - node.y;
-      const distance = Math.sqrt(
-        xDifference * xDifference +
-        yDifference * yDifference
-      );
-
-      if (distance < smallestDistance) {
-        smallestDistance = distance;
-        winner = node;
-      }
-    });
-
-    return winner;
-  }
-
   function getConnectionReadiness(from, to) {
     if (
       from.readiness.key === "red" &&
@@ -219,15 +169,8 @@
     root.querySelectorAll(".connection").forEach(
       function decorateConnection(path) {
         try {
-          const length = path.getTotalLength();
-          const from = nearestNode(
-            path.getPointAtLength(0),
-            nodes
-          );
-          const to = nearestNode(
-            path.getPointAtLength(length),
-            nodes
-          );
+          const from=nodes.get(path.dataset.fromEquipmentId);
+          const to=nodes.get(path.dataset.toEquipmentId);
 
           if (!from || !to) {
             return;
@@ -311,11 +254,8 @@
 
     addLegend(root);
 
-    const nodes = Array.from(
-      root.querySelectorAll(".node")
-    )
-      .map(getNodeGeometry)
-      .filter(Boolean);
+    const nodes=new Map();
+    for(const group of root.querySelectorAll(".node")){const info=decorateNode(group);nodes.set(info.id,info);}
 
     decorateConnections(root, nodes);
   }
@@ -332,7 +272,8 @@
 
     let frameRequested = false;
 
-    function queueApply() {
+    function queueApply(records) {
+      if(records&&!records.some(r=>r.target.closest?.('[data-role="nodes-layer"],[data-role="connections-layer"]')))return;
       if (frameRequested) {
         return;
       }
@@ -350,9 +291,7 @@
     observer.observe(root, {
       childList: true,
       subtree: true,
-      characterData: true,
-      attributes: true,
-      attributeFilter: ["class", "transform"]
+      characterData: true
     });
 
     queueApply();
