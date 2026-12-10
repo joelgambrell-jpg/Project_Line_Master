@@ -1163,7 +1163,7 @@
                 </button>
 
                 <button type="button" class="small-link" data-action="toggle-properties" aria-expanded="true">Hide details</button>
-                <button type="button" class="btn tool" data-action="cancel-placement" hidden>Cancel placement</button>
+                <button type="button" class="btn tool" data-action="cancel-placement" hidden>Cancel</button>
                 <span data-role="canvas-hint">
                   Drag to pan · Scroll to zoom
                 </span>
@@ -1184,6 +1184,7 @@
           <span data-role="trace-status" aria-live="polite"></span>
           <section class="c2-check-results" data-role="check-results" hidden aria-live="polite"></section>
         </div>
+        <div class="c2-connection-actions" data-role="connection-actions" hidden><strong data-role="connection-name"></strong><button type="button" class="btn tool" data-action="adjust-route">Adjust route</button><button type="button" class="btn tool" data-action="reset-route">Automatic route</button><button type="button" class="btn tool" data-action="remove-connection">Remove connection</button><button type="button" class="btn tool" data-action="close-connection">Done</button></div>
         <div
           class="canvas-viewport"
           data-role="viewport"
@@ -1704,7 +1705,11 @@
     }
     if (quickResult) addListener(instance, quickResult, "change", () => { if(quickResult.value) quickFind(instance); });
     bindAction(instance,"toggle-properties",()=>{instance.propertiesHidden=!instance.propertiesHidden;const w=instance.elements.workspace;if(w)w.classList.toggle("c2-details-hidden",instance.propertiesHidden);const b=queryAction(root,"toggle-properties");if(b){b.textContent=instance.propertiesHidden?"Show details":"Hide details";b.setAttribute("aria-expanded",String(!instance.propertiesHidden));}requestAnimationFrame(()=>applyTransform(instance));});
-    bindAction(instance,"cancel-placement",()=>{setTool(instance,"select");renderPool(instance);});
+    bindAction(instance,"cancel-placement",()=>{setTool(instance,"select");instance.selection=[];render(instance);});
+    bindAction(instance,"adjust-route",()=>adjustSelectedRoute(instance));
+    bindAction(instance,"reset-route",()=>resetSelectedRoute(instance));
+    bindAction(instance,"remove-connection",()=>{const c=selectedConnection(instance);if(c&&window.confirm("Remove connection from "+c.from+" to "+c.to+"? Equipment will remain.")){removeSelected(instance);showToast(instance,"Connection removed. Undo to restore.");}});
+    bindAction(instance,"close-connection",()=>{instance.selection=[];render(instance);});
     bindAction(instance,"quick-find",()=>quickFind(instance));
     bindAction(instance,"check-diagram",()=>showDiagramCheck(instance));
     bindAction(instance,"trace-up",()=>traceEquipment(instance,"upstream"));
@@ -2702,6 +2707,7 @@
 
   function render(instance) {
     updateCanvasHint(instance);
+    updateConnectionActions(instance);
     renderZones(instance);
     renderConnections(instance);
     renderNodes(instance);
@@ -3781,7 +3787,8 @@
 
         layer.appendChild(path);
 
-        points.slice(1, -1).forEach(
+        // Route corners are not electrical junctions; do not draw junction dots.
+        [].forEach(
           function drawJunction(point) {
             const junction = createSvgElement("circle", {
               class: "junction",
@@ -3840,6 +3847,33 @@
       .join(" ");
   }
 
+  function selectedConnection(instance){
+    const sel=instance.selection.length===1?instance.selection[0]:null;
+    return canEdit(instance)&&sel?.kind==="connection"?getSelectedObject(instance,sel):null;
+  }
+  function updateConnectionActions(instance){
+    const bar=queryRole(instance.root,"connection-actions");if(!bar)return;
+    const c=selectedConnection(instance);bar.hidden=!c||instance.tool!=="select"||!!instance.placementId;
+    if(bar.hidden)return;
+    queryRole(instance.root,"connection-name").textContent=c.from+" → "+c.to;
+    queryAction(instance.root,"reset-route").disabled=!c.bends.length;
+  }
+  function adjustSelectedRoute(instance){
+    const c=selectedConnection(instance);if(!c)return;
+    const from=instance.state.nodes.find(n=>n.id===c.from),to=instance.state.nodes.find(n=>n.id===c.to);
+    if(!from||!to){showToast(instance,"Connection endpoint missing. Check diagram.");return;}
+    if(!c.bends.length){
+      const points=routeConnection(from,to,[],instance.state.nodes);
+      const bends=points.slice(1,-1);
+      if(!bends.length){const a=points[0],b=points[points.length-1];bends.push({x:(a.x+b.x)/2,y:(a.y+b.y)/2});}
+      checkpoint(instance);c.bends=bends.map(p=>({x:p.x,y:p.y}));queueSave(instance);render(instance);
+    }
+    showToast(instance,"Drag the round handles to change the route. Automatic route resets it.");
+  }
+  function resetSelectedRoute(instance){
+    const c=selectedConnection(instance);if(!c||!c.bends.length)return;
+    checkpoint(instance);c.bends=[];queueSave(instance);render(instance);showToast(instance,"Automatic route restored. Undo to reverse.");
+  }
   function connectClick(instance, equipmentId) {
     if (!canEdit(instance)) {
       return;
@@ -3867,6 +3901,7 @@
     }
 
     if (instance.connectStart === equipmentId) {
+      showToast(instance,"Choose a different receiving equipment item.");
       return;
     }
 
@@ -3899,25 +3934,12 @@
 
     checkpoint(instance);
 
-    instance.state.connections.push(
-      createConnection(
-        instance.connectStart,
-        equipmentId
-      )
-    );
-
-    instance.connectStart = null;
-
-    instance.selection = [
-      {
-        kind: "node",
-        id: equipmentId
-      }
-    ];
-
-    queueSave(instance);
-    setTool(instance, "select");
-    render(instance);
+    const connection=createConnection(instance.connectStart,equipmentId);
+    instance.state.connections.push(connection);
+    instance.connectStart=null;
+    instance.selection=[{kind:"connection",id:connection.id}];
+    queueSave(instance);setTool(instance,"select");render(instance);
+    showToast(instance,"Connected "+connection.from+" to "+connection.to+".");
   }
 
   // ==============================================================
@@ -4069,7 +4091,7 @@
             class: "bend-handle",
             cx: bend.x,
             cy: bend.y,
-            r: 7
+            r: Math.max(7,12/instance.transform.scale)
           });
 
           bendHandle.addEventListener(
@@ -4670,6 +4692,7 @@
 
     instance.drag = {
       mode: "bend",
+      pointerId:event.pointerId,
       object: getSelectedObject(instance, {
         kind: "connection",
         id: connectionId
@@ -6088,7 +6111,7 @@
 
   function updateCanvasHint(instance){
     const hint=queryRole(instance.root,"canvas-hint");if(!hint)return;
-    const cancel=queryAction(instance.root,"cancel-placement");if(cancel)cancel.hidden=!instance.placementId;
+    const cancel=queryAction(instance.root,"cancel-placement");if(cancel)cancel.hidden=!instance.placementId&&instance.tool!=="connect";
     instance.elements.viewport?.classList.toggle("c2-placement-mode",!!instance.placementId);
     if(instance.placementId){hint.textContent="Place "+instance.placementId+" — click or tap empty drawing space.";return;}
     hint.textContent=instance.tool==="connect"?(instance.connectStart?"From "+instance.connectStart+" — select receiving equipment. Esc cancels.":"Select the equipment supplying the connection. Esc cancels."):"Drag blank space to move · Scroll to zoom · Click equipment for details";
@@ -6102,6 +6125,7 @@
     instance.placementId=null;
     instance.connectStart = null;
     updateCanvasHint(instance);
+    updateConnectionActions(instance);
 
     queryAll(
       instance.root,
