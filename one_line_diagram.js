@@ -3729,6 +3729,8 @@
         });
 
         path.dataset.connectionId = String(connection.id);
+        path.dataset.fromEquipmentId=String(connection.from);
+        path.dataset.toEquipmentId=String(connection.to);
         if (connection.arrow) {
           path.setAttribute(
             "marker-end",
