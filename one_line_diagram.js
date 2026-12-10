@@ -5809,8 +5809,7 @@
     const onObject = event.target && event.target.closest &&
       event.target.closest(".node,.zone,.label-item,.connection,.port,.resize-handle,.bend-handle");
     const shouldPan =
-      (event.button === 0 && (instance.mode === "view" ||
-        (instance.tool === "select" && !onObject))) ||
+      (event.button === 0 && !onObject && (instance.mode === "view" || instance.tool === "select" || instance.tool === "connect")) ||
       event.button === 1 ||
       event.button === 2 ||
       event.shiftKey;
