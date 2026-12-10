@@ -672,6 +672,7 @@
 
       saveTimer: null,
       saveStatus: "saved",
+      saveRevision:0,saveInFlight:false,saveRequested:false,
 
       toastTimer: null,
 
@@ -739,7 +740,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.10</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.11</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -753,7 +754,7 @@
 
             <span
               class="save-state"
-              data-role="save-state"
+              data-role="save-state" role="status" aria-live="polite"
             >
               Saved
             </span>
@@ -790,11 +791,12 @@
               class="btn primary"
               data-action="save"
             >
-              Save Diagram
+              Save now
             </button>
           </div>
         </header>
 
+        <div class="c2-save-warning" data-role="save-warning" role="alert" hidden><strong>Changes have not been saved.</strong> Keep this drawing open and select Retry save.</div>
         <section class="control-strip">
           <label>
             Current building
@@ -2582,8 +2584,10 @@
 
   // Flush the existing local adapter before a context switch; never write a pending diagram into the next context.
   function flushPendingLocalSave(instance){
-    if(!canEdit(instance)||instance.saveStatus==="saved")return true;
-    if(window.NexusOneLineStorage?.getBackendInfo?.().type==="localStorage")return saveDiagramInstance(instance,false)===true;
+    if(!canEdit(instance))return true;
+    if(instance.saveInFlight){showToast(instance,"Saving is still in progress. Keep this drawing open.");return false;}
+    if(instance.saveStatus==="saved")return true;
+    if(window.NexusOneLineStorage?.getBackendInfo?.().type==="localStorage")return saveDiagramInstance(instance,false)===true&&!instance.saveInFlight&&instance.saveStatus==="saved";
     showToast(instance,"Save your current diagram before switching.");return false;
   }
   function queueSave(instance) {
@@ -2591,6 +2595,7 @@
       return;
     }
 
+    instance.saveRevision++;
     setSaveState(instance, "Unsaved Changes", "unsaved");
 
     clearTimeout(instance.saveTimer);
@@ -2604,70 +2609,45 @@
   }
 
   function saveDiagramInstance(instance, manualSave) {
-    if (!canEdit(instance)) {
-      return false;
-    }
-
+    if(!canEdit(instance))return false;
     clearTimeout(instance.saveTimer);
+    if(instance.saveInFlight){instance.saveRequested=true;return false;}
     if(instance.drag?.started)cancelDrag(instance);
-
-    setSaveState(instance, "Saving", "saving");
-
-    try {
-      const saveResult = storageSave(instance, clone(instance.state));
-      if(saveResult===false)throw new Error("Storage rejected the save.");
-
-      if (isPromiseLike(saveResult)) {
-        Promise.resolve(saveResult)
-          .then(function handleAsyncSaveComplete(result) {
-            if(result===false)throw new Error("Storage rejected the save.");
-            setSaveState(instance, "Saved", "saved");
-            if(manualSave)showToast(instance,"Diagram saved.");
-
-            if (instance.callbacks.onSave) {
-              instance.callbacks.onSave({
-                manual: Boolean(manualSave),
-                projectId: instance.projectId,
-                buildingId: instance.buildingId,
-                diagramId: instance.diagramId,
-                state: clone(instance.state)
-              });
-            }
-          })
-          .catch(function handleAsyncSaveFailure(error) {
-            setSaveState(instance, "Save failed — retry", "failed");
-      showToast(instance,"Could not save. Your changes are still in the workspace. Select Save Diagram to retry.");
-            reportError(instance, error);
-          });
-
-        return true;
-      }
-
-      setSaveState(instance, "Saved", "saved");
-      if(manualSave)showToast(instance,"Diagram saved.");
-
-      if (instance.callbacks.onSave) {
-        instance.callbacks.onSave({
-          manual: Boolean(manualSave),
-          projectId: instance.projectId,
-          buildingId: instance.buildingId,
-          diagramId: instance.diagramId,
-          state: clone(instance.state)
-        });
-      }
-
-      return true;
-    } catch (error) {
-      setSaveState(instance, "Save failed — retry", "failed");
-      showToast(instance,"Could not save. Your changes are still in the workspace. Select Save Diagram to retry.");
-      reportError(instance, error);
-
+    const revision=instance.saveRevision;
+    const snapshot=clone(instance.state);
+    const context={projectId:instance.projectId,buildingId:instance.buildingId,diagramId:instance.diagramId};
+    instance.saveInFlight=true;instance.saveRequested=false;
+    setSaveState(instance,"Saving","saving");
+    function failed(error){
+      instance.saveInFlight=false;instance.saveRequested=false;
+      clearTimeout(instance.saveTimer);
+      setSaveState(instance,"Save failed — retry","failed");
+      showToast(instance,"Could not save. Keep this drawing open and select Retry save.");
+      reportError(instance,error);
       return false;
     }
+    function completed(result){
+      if(result===false)return failed(new Error("Storage rejected the save."));
+      instance.saveInFlight=false;
+      const newer=instance.saveRevision!==revision;
+      const requested=instance.saveRequested;instance.saveRequested=false;
+      if(newer){setSaveState(instance,"Unsaved Changes","unsaved");}
+      else {setSaveState(instance,"Saved","saved");if(manualSave)showToast(instance,"Diagram saved.");}
+      if(instance.callbacks.onSave){try{instance.callbacks.onSave({...context,manual:Boolean(manualSave),state:clone(snapshot)});}catch(error){reportError(instance,error);}}
+      if(newer||requested){clearTimeout(instance.saveTimer);instance.saveTimer=window.setTimeout(()=>saveDiagramInstance(instance,false),0);}
+      return true;
+    }
+    try{
+      const result=storageSave(instance,snapshot);
+      if(isPromiseLike(result)){Promise.resolve(result).then(completed,failed);return true;}
+      return completed(result);
+    }catch(error){return failed(error);}
   }
 
   function setSaveState(instance, text, status) {
     instance.saveStatus=status;
+    const warning=queryRole(instance.root,"save-warning");if(warning)warning.hidden=status!=="failed";
+    const button=queryAction(instance.root,"save");if(button){button.textContent=status==="failed"?"Retry save":status==="saving"?"Saving…":"Save now";button.disabled=!!instance.saveInFlight;}
     const saveState = instance.elements.saveState;
     const autosave = instance.elements.autosaveStatus;
 
@@ -2677,7 +2657,7 @@
     }
 
     if (autosave) {
-      autosave.textContent = "Auto-save: " + text;
+      autosave.textContent = status==="saved"?"All changes saved":status==="unsaved"?"Autosave pending":status==="saving"?"Saving changes…":"Not saved — retry";
       autosave.dataset.status = status;
     }
   }
@@ -6603,6 +6583,8 @@
       return;
     }
 
+    if(instance.drag)cancelDrag(instance);
+    if(!flushPendingLocalSave(instance))return false;
     clearTimeout(instance.saveTimer);
     clearTimeout(instance.toastTimer);
     if(instance.dragRenderFrame!==null)cancelAnimationFrame(instance.dragRenderFrame);
