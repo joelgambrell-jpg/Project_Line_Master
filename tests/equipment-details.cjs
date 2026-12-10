@@ -64,6 +64,49 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
  await page.keyboard.press("Escape");
  assert.deepEqual(errors,[]);
  console.log("PASS "+browserName+": real taps in all four layers at iPad portrait/landscape and desktop sizes; centered pop-out, fixed Close, full diagram restored, persisted data and Escape.");
+ // Isolated edit context: no production or existing browser data is touched.
+ const editor=await browser.newPage({viewport:{width:1440,height:900}});
+ const url="http://127.0.0.1:"+server.address().port+"/one_line_diagram.html?mode=edit&project=save-regression&building=A&diagram=overall";
+ await editor.goto(url);
+ await editor.waitForSelector('[data-action="add-label"]');
+ const outcome=await editor.evaluate(()=>{
+  const api=window.nexusOneLineWorkspace, storage=window.NexusOneLineStorage;
+  const context=api.getEquipmentRecord("1A01A").context;
+  const add=()=>document.querySelector('[data-action="add-label"]').click();
+  const status=()=>document.querySelector('[data-role="save-state"]').dataset.status;
+  const originalSave=storage.save;
+  const before=api.getState().labels.length;
+  add(); const dirty=status();
+  api.setDiagram("phase-1");
+  const saved=storage.load(context);
+  api.setDiagram("overall");
+  const restored=api.getState().labels.length;
+  add();
+  storage.save=()=>false;
+  const rejected=api.save();
+  const failure=status();
+  api.setDiagram("phase-1");
+  const blocked=api.getEquipmentRecord("1A01A").context.diagramId;
+  const retained=api.getState().labels.length;
+  storage.save=originalSave;
+  const retry=api.save();
+  const recovered=status();
+  return {before,dirty,saved:saved?.labels?.length,restored,rejected,failure,blocked,retained,retry,recovered};
+ });
+ assert.equal(outcome.dirty,"unsaved","editing must indicate unsaved work");
+ assert.equal(outcome.saved,outcome.before+1,"switch must flush original diagram");
+ assert.equal(outcome.restored,outcome.before+1,"original diagram must restore saved edit");
+ assert.equal(outcome.rejected,false,"rejected storage save must report failure");
+ assert.equal(outcome.failure,"failed","rejected save must not show Saved");
+ assert.equal(outcome.blocked,"overall","failed save must block diagram switch");
+ assert.equal(outcome.retained,outcome.before+2,"failed save must retain edits");
+ assert.equal(outcome.retry,true,"retry must succeed after storage recovers");
+ assert.equal(outcome.recovered,"saved","successful retry must show Saved");
+ await editor.reload();
+ await editor.waitForSelector('[data-action="add-label"]');
+ assert.equal(await editor.evaluate(()=>window.nexusOneLineWorkspace.getState().labels.length),outcome.before+2,"saved work must survive reload");
+ await editor.close();
+ console.log("PASS "+browserName+": pending save before diagram switch, rejected save, blocked switch, retry and reload recovery.");
  }finally{await browser.close();}
  }
  } finally {server.close();}
