@@ -1032,3 +1032,5 @@ body.one-line-standalone-page .workspace:not(.c2-details-hidden) .properties{dis
 .c2-advanced-properties{border:1px solid var(--border,#d1d5db);border-radius:6px;padding:8px}.c2-advanced-properties summary{cursor:pointer;font-weight:600}.c2-advanced-properties[open] summary{margin-bottom:10px}.nexus-one-line [data-role="name-row"][hidden],.nexus-one-line [data-role="advanced-properties"][hidden]{display:none!important}
 
 .c2-drawing-context{font-size:11px;line-height:1.3;color:inherit;opacity:.8;max-width:175px;align-self:center}.c2-drawing-context.is-filtered{font-weight:700;opacity:1;border-left:3px solid #d97706;padding-left:7px}
+
+.c2-connect-step{border-left:3px solid #2563eb}.c2-connect-step [data-role="connect-step-message"]{font-weight:600}.nexus-one-line .node.c2-connection-source .body{stroke:#2563eb!important;stroke-width:4!important;stroke-dasharray:7 3}.nexus-one-line .c2-connect-step [hidden]{display:none!important}
