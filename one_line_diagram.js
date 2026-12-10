@@ -739,7 +739,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.6</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.7</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -876,6 +876,7 @@
             </button>
           </div>
 
+          <button type="button" class="btn tool" data-action="multi-select" aria-pressed="false">Select multiple</button>
           <details class="more-menu">
             <summary class="btn tool">
               More tools
@@ -889,41 +890,6 @@
                 data-action="auto-arrange"
               >
                 Auto Arrange
-              </button>
-
-              <button
-                type="button"
-                data-action="align-left"
-              >
-                Align Left
-              </button>
-
-              <button
-                type="button"
-                data-action="align-top"
-              >
-                Align Top
-              </button>
-
-              <button
-                type="button"
-                data-action="distribute-horizontal"
-              >
-                Space Horizontally
-              </button>
-
-              <button
-                type="button"
-                data-action="distribute-vertical"
-              >
-                Space Vertically
-              </button>
-
-              <button
-                type="button"
-                data-action="toggle-lock"
-              >
-                Lock / Unlock
               </button>
 
               <button
@@ -1171,6 +1137,7 @@
           <section class="c2-check-results" data-role="check-results" hidden aria-live="polite"></section>
         </div>
         <div class="c2-connection-actions" data-role="equipment-actions" hidden><strong data-role="selected-equipment-name"></strong><button type="button" class="btn tool" data-action="selected-record">Equipment record</button><button type="button" class="btn tool" data-action="connect-selected">Connect from here</button><button type="button" class="btn tool" data-action="selected-source">Trace source</button><button type="button" class="btn tool" data-action="selected-loads">Trace loads</button><button type="button" class="btn tool" data-action="clear-selection">Done</button></div>
+        <div class="c2-connection-actions" data-role="multi-actions" hidden><strong data-role="multi-count"></strong><button type="button" class="btn tool" data-action="align-left">Align left</button><button type="button" class="btn tool" data-action="align-top">Align top</button><button type="button" class="btn tool" data-action="distribute-horizontal">Space horizontally</button><button type="button" class="btn tool" data-action="distribute-vertical">Space vertically</button><button type="button" class="btn tool" data-action="toggle-lock">Lock selection</button><button type="button" class="btn tool" data-action="remove-multiple">Remove selected</button><button type="button" class="btn tool" data-action="finish-multiple">Done</button></div>
         <div class="c2-connection-actions" data-role="connection-actions" hidden><strong data-role="connection-name"></strong><button type="button" class="btn tool" data-action="adjust-route">Adjust route</button><button type="button" class="btn tool" data-action="reset-route">Automatic route</button><button type="button" class="btn tool" data-action="remove-connection">Remove connection</button><button type="button" class="btn tool" data-action="close-connection">Done</button></div>
         <div
           class="canvas-viewport"
@@ -1694,6 +1661,9 @@
     if (quickResult) addListener(instance, quickResult, "change", () => { if(quickResult.value) quickFind(instance); });
     bindAction(instance,"toggle-properties",()=>{instance.propertiesHidden=!instance.propertiesHidden;const w=instance.elements.workspace;if(w)w.classList.toggle("c2-details-hidden",instance.propertiesHidden);const b=queryAction(root,"toggle-properties");if(b){b.textContent=instance.propertiesHidden?"Show map & properties":"Hide map & properties";b.setAttribute("aria-expanded",String(!instance.propertiesHidden));}requestAnimationFrame(()=>applyTransform(instance));});
     bindAction(instance,"cancel-placement",()=>{setTool(instance,"select");instance.selection=[];render(instance);});
+    bindAction(instance,"multi-select",()=>{setTool(instance,"select");instance.multiSelect=!instance.multiSelect;render(instance);});
+    bindAction(instance,"finish-multiple",()=>{instance.multiSelect=false;instance.selection=[];render(instance);});
+    bindAction(instance,"remove-multiple",()=>removeSelected(instance));
     bindAction(instance,"selected-record",()=>openSelectedEquipment(instance));
     bindAction(instance,"connect-selected",()=>{const n=instance.selection[0];if(n?.kind!=="node"||!canEdit(instance))return;setTool(instance,"connect");connectClick(instance,n.id);});
     bindAction(instance,"selected-source",()=>traceEquipment(instance,"upstream"));
@@ -2046,6 +2016,7 @@
           ) {
             if(instance.placementId){placeEquipmentAt(instance,instance.placementId,getWorldPoint(instance,event.clientX,event.clientY));return;}
             if(instance.tool==="connect"&&instance.connectStart){showToast(instance,"Select receiving equipment or Cancel.");return;}
+            if(instance.multiSelect)return;
             instance.selection = [];
             instance.connectStart = null;
 
@@ -3864,7 +3835,7 @@
   }
   function updateConnectionActions(instance){
     const equipmentBar=queryRole(instance.root,"equipment-actions");
-    if(equipmentBar){const n=instance.selection.length===1?instance.selection[0]:null;equipmentBar.hidden=!canEdit(instance)||n?.kind!=="node"||instance.tool!=="select"||!!instance.placementId;if(!equipmentBar.hidden)queryRole(instance.root,"selected-equipment-name").textContent=n.id;}
+    if(equipmentBar){const n=instance.selection.length===1?instance.selection[0]:null;equipmentBar.hidden=!!instance.multiSelect||!canEdit(instance)||n?.kind!=="node"||instance.tool!=="select"||!!instance.placementId;if(!equipmentBar.hidden)queryRole(instance.root,"selected-equipment-name").textContent=n.id;}
     const bar=queryRole(instance.root,"connection-actions");if(!bar)return;
     const c=selectedConnection(instance);bar.hidden=!c||instance.tool!=="select"||!!instance.placementId;
     if(bar.hidden)return;
@@ -4514,7 +4485,7 @@
       event &&
       (
         event.ctrlKey ||
-        event.metaKey
+        event.metaKey || instance.multiSelect
       ) &&
       canEdit(instance)
     ) {
@@ -4582,7 +4553,7 @@
   ) {
     if (
       !canEdit(instance) ||
-      instance.tool !== "select" || instance.placementId ||
+      instance.tool !== "select" || instance.placementId || instance.multiSelect ||
       event.shiftKey || event.ctrlKey || event.metaKey ||
       event.button !== 0
     ) {
@@ -4963,7 +4934,7 @@
 
     const nodes = instance.state.nodes.filter(
       function filterVisibleNode(node) {
-        return visibleIds.has(String(node.id));
+        return visibleIds.has(String(node.id))&&!node.locked;
       }
     );
 
@@ -5020,7 +4991,7 @@
       return;
     }
 
-    const items = getMovableSelectedObjects(instance);
+    const items = getMovableSelectedObjects(instance).filter(o=>!o.locked);
 
     if (items.length < 2) {
       showToast(
@@ -5052,7 +5023,7 @@
       return;
     }
 
-    const items = getMovableSelectedObjects(instance)
+    const items = getMovableSelectedObjects(instance).filter(o=>!o.locked)
       .sort(function sortByAxis(a, b) {
         return a[axis] - b[axis];
       });
@@ -6089,14 +6060,19 @@
 
   function updateContextTools(instance){
     if(!canEdit(instance))return;
+    const multi=queryRole(instance.root,"multi-actions");if(multi){multi.hidden=instance.tool!=="select"||!!instance.placementId||(!instance.multiSelect&&instance.selection.length<2);queryRole(instance.root,"multi-count").textContent=instance.selection.length+" selected";}
+    const toggle=queryAction(instance.root,"multi-select");if(toggle){toggle.setAttribute("aria-pressed",String(!!instance.multiSelect));toggle.classList.toggle("active",!!instance.multiSelect);toggle.textContent=instance.multiSelect?"Finish selecting":"Select multiple";}
     const movable=instance.selection.filter(x=>["node","zone","label"].includes(x.kind)&&!getSelectedObject(instance,x)?.locked);
     const lockable=instance.selection.filter(x=>["node","zone","label"].includes(x.kind));
     for(const name of ["align-left","align-top","distribute-horizontal","distribute-vertical","toggle-lock"]){const btn=queryAction(instance.root,name);if(btn)btn.disabled=name==="toggle-lock"?lockable.length<1:movable.length<(name.startsWith("distribute")?3:2);}
+    const lock=queryAction(instance.root,"toggle-lock");if(lock)lock.textContent=lockable.length&&lockable.every(x=>getSelectedObject(instance,x)?.locked)?"Unlock selection":"Lock selection";
+    const remove=queryAction(instance.root,"remove-multiple");if(remove)remove.disabled=!instance.selection.length||instance.selection.some(x=>getSelectedObject(instance,x)?.locked);
   }
   function updateCanvasHint(instance){
     const hint=queryRole(instance.root,"canvas-hint");if(!hint)return;
     const cancel=queryAction(instance.root,"cancel-placement");if(cancel)cancel.hidden=!instance.placementId&&instance.tool!=="connect";
     instance.elements.viewport?.classList.toggle("c2-placement-mode",!!instance.placementId);
+    if(instance.multiSelect&&instance.tool==="select"&&!instance.placementId){hint.textContent="Tap or click items to add or remove them from selection. Choose Done when finished.";return;}
     if(instance.placementId){hint.textContent="Place "+instance.placementId+" — click or tap empty drawing space.";return;}
     hint.textContent=instance.tool==="connect"?(instance.connectStart?"From "+instance.connectStart+" — select receiving equipment. Esc cancels.":"Select the equipment supplying the connection. Esc cancels."):"Select equipment for actions · Drag to move · Scroll to zoom";
   }
@@ -6106,6 +6082,7 @@
     }
 
     instance.tool = toolName;
+    if(toolName!=="select")instance.multiSelect=false;
     instance.placementId=null;
     instance.connectStart = null;
     updateCanvasHint(instance);
@@ -6326,7 +6303,7 @@
     }
 
     if (event.key === "Escape") {
-      instance.selection = [];
+      instance.selection = [];instance.multiSelect=false;
       setTool(instance, "select");
       render(instance);
     }
