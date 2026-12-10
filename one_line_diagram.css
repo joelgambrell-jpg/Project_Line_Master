@@ -1018,3 +1018,11 @@ body.one-line-standalone-page .workspace:not(.c2-details-hidden) .properties{dis
 .c2-connection-actions button:disabled{opacity:.45}
 .connection{pointer-events:stroke}
 @media(pointer:coarse){.c2-connection-actions button{min-height:44px}.bend-handle{stroke-width:3px}}
+
+/* Keep secondary editing controls contextual and preserve the drawing area. */
+.properties-wrap[hidden]{display:none!important}
+.menu-panel button:disabled{opacity:.45;cursor:not-allowed}
+.nexus-one-line[data-mode="edit"] .canvas-toolbar [data-action="toggle-properties"]{white-space:normal;line-height:1.2}
+.nexus-one-line[data-mode="edit"] .mini-map-wrap{flex:none}
+@media(min-width:851px){.nexus-one-line[data-mode="edit"] .properties-wrap:not([hidden]){min-height:0;overflow:auto}}
+@media(max-width:767px){body.one-line-standalone-page:has(.nexus-one-line[data-mode="edit"]){width:100%;min-width:0;overflow-x:hidden!important}body.one-line-standalone-page .nexus-one-line[data-mode="edit"]{width:100%;min-width:0}body.one-line-standalone-page .nexus-one-line[data-mode="edit"] .nx-header{width:100%;min-width:0}body.one-line-standalone-page .nexus-one-line[data-mode="edit"] .header-actions .save-state{display:inline-block}body.one-line-standalone-page .nexus-one-line[data-mode="edit"] .workspace{min-width:0;width:100%}}
