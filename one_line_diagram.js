@@ -2333,6 +2333,7 @@
   // ==============================================================
 
   function loadDiagram(instance, diagramId) {
+    if(instance.drag)cancelDrag(instance);
     if(!flushPendingLocalSave(instance)){if(instance.elements.diagramSelect)instance.elements.diagramSelect.value=instance.diagramId;return false;}
     instance.trace = null;
     instance.placementId=null;
@@ -2629,6 +2630,7 @@
     }
 
     clearTimeout(instance.saveTimer);
+    if(instance.drag?.started)cancelDrag(instance);
 
     setSaveState(instance, "Saving", "saving");
 
@@ -4679,10 +4681,9 @@
       return;
     }
 
-    checkpoint(instance);
-
     instance.drag = {
       mode: "resize",
+      screenX:event.clientX,screenY:event.clientY,started:false,
       pointerId:event.pointerId,
       object,
       start: getWorldPoint(
@@ -4708,10 +4709,9 @@
     }
 
     event.stopPropagation();
-    checkpoint(instance);
-
     instance.drag = {
       mode: "bend",
+      screenX:event.clientX,screenY:event.clientY,started:false,
       pointerId:event.pointerId,
       object: getSelectedObject(instance, {
         kind: "connection",
@@ -4725,10 +4725,10 @@
   }
 
   function bindTemporaryDragEvents(instance) {
-    const pointerId=instance.drag?.pointerId;
+    const gesture=instance.drag,pointerId=gesture?.pointerId;
     const moveHandler = function moveHandler(event) {
       if(pointerId!=null&&event.pointerId!==pointerId)return;
-      moveDrag(instance, event);
+      if(instance.drag===gesture)moveDrag(instance, event);
     };
 
     const endHandler = function endHandler(event) {
@@ -4744,7 +4744,7 @@
         endHandler
       );
 
-      if(event.type==="pointercancel")cancelDrag(instance);else endDrag(instance);
+      if(instance.drag===gesture){if(event.type==="pointercancel")cancelDrag(instance);else endDrag(instance);}
     };
 
     window.addEventListener(
@@ -4765,8 +4765,9 @@
       return;
     }
 
-    if(instance.drag.mode==="move"&&!instance.drag.started){
+    if(!instance.drag.started){
       if(Math.hypot(event.clientX-instance.drag.screenX,event.clientY-instance.drag.screenY)<8)return;
+      instance.drag.previousHistory=instance.history.slice();instance.drag.previousFuture=instance.future.slice();
       checkpoint(instance);instance.drag.started=true;
     }
     const point = getWorldPoint(
@@ -4843,7 +4844,7 @@
     if(drag.mode==="move"&&drag.started){for(const item of drag.items){item.object.x=item.originalX;item.object.y=item.originalY;}}
     else if(drag.mode==="resize"){drag.object.w=drag.originalWidth;drag.object.h=drag.originalHeight;}
     else if(drag.mode==="bend"&&drag.object){drag.object.bends[drag.bendIndex]=drag.originalBend;}
-    if(drag.mode!=="move"||drag.started)instance.history.pop();
+    if(drag.started){instance.history=drag.previousHistory;instance.future=drag.previousFuture;}
     instance.drag=null;render(instance);showToast(instance,"Movement cancelled.");
   }
 
@@ -4853,7 +4854,7 @@
     }
 
     if(instance.dragRenderFrame!==null){cancelAnimationFrame(instance.dragRenderFrame);instance.dragRenderFrame=null;}
-    const changed=instance.drag.mode!=="move"||instance.drag.started;
+    const changed=instance.drag.started;
     instance.drag = null;
     if(!changed)return;
     queueSave(instance);
@@ -5633,10 +5634,7 @@
 
       /* Stop an equipment drag if a second finger changes the action
        * into navigation. The saved layout is not changed until drag end. */
-      if(instance.drag?.mode==="move"&&instance.drag.started){
-        for(const item of instance.drag.items){item.object.x=item.originalX;item.object.y=item.originalY;}
-        instance.history.pop();updateUndoRedoButtons(instance);render(instance);
-      }else if(instance.drag&&instance.drag.mode!=="move"){endDrag(instance);}
+      if(instance.drag)cancelDrag(instance);
       instance.drag = null;
       instance.pan = null;
 
@@ -6502,6 +6500,7 @@
       supplied.diagramId !== undefined &&
       supplied.diagramId !== instance.diagramId;
 
+    if((projectChanged||buildingChanged||diagramChanged)&&instance.drag)cancelDrag(instance);
     if((projectChanged||buildingChanged||diagramChanged)&&!flushPendingLocalSave(instance))return false;
     if (supplied.projectId !== undefined) {
       instance.projectId = supplied.projectId;
