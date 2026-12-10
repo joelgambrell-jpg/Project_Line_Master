@@ -1671,7 +1671,6 @@
 
     bindAction(instance, "save", function handleSave() {
       saveDiagramInstance(instance, true);
-      showToast(instance, "Diagram saved.");
     });
 
     bindAction(instance, "viewer-qr", function handleViewerQr() {
@@ -2618,6 +2617,7 @@
         Promise.resolve(saveResult)
           .then(function handleAsyncSaveComplete() {
             setSaveState(instance, "Saved", "saved");
+            if(manualSave)showToast(instance,"Diagram saved.");
 
             if (instance.callbacks.onSave) {
               instance.callbacks.onSave({
@@ -2630,7 +2630,8 @@
             }
           })
           .catch(function handleAsyncSaveFailure(error) {
-            setSaveState(instance, "Failed", "failed");
+            setSaveState(instance, "Save failed — retry", "failed");
+      showToast(instance,"Could not save. Your changes are still in the workspace. Select Save Diagram to retry.");
             reportError(instance, error);
           });
 
@@ -2638,6 +2639,7 @@
       }
 
       setSaveState(instance, "Saved", "saved");
+      if(manualSave)showToast(instance,"Diagram saved.");
 
       if (instance.callbacks.onSave) {
         instance.callbacks.onSave({
@@ -2651,7 +2653,8 @@
 
       return true;
     } catch (error) {
-      setSaveState(instance, "Failed", "failed");
+      setSaveState(instance, "Save failed — retry", "failed");
+      showToast(instance,"Could not save. Your changes are still in the workspace. Select Save Diagram to retry.");
       reportError(instance, error);
 
       return false;
@@ -2678,6 +2681,7 @@
   // ==============================================================
 
   function render(instance) {
+    updateCanvasHint(instance);
     renderZones(instance);
     renderConnections(instance);
     renderNodes(instance);
@@ -3832,6 +3836,7 @@
         }
       ];
 
+      updateCanvasHint(instance);
       showToast(
         instance,
         "Now select the equipment this connection feeds."
@@ -4522,6 +4527,7 @@
     if (
       !canEdit(instance) ||
       instance.tool !== "select" ||
+      event.shiftKey || event.ctrlKey || event.metaKey ||
       event.button !== 0
     ) {
       return;
@@ -4546,8 +4552,6 @@
         }
       ];
     }
-
-    checkpoint(instance);
 
     const startingPoint = getWorldPoint(
       instance,
@@ -4585,6 +4589,8 @@
 
     instance.drag = {
       mode: "move",
+      pointerId:event.pointerId,
+      screenX:event.clientX,screenY:event.clientY,started:false,
       start: startingPoint,
       items
     };
@@ -4656,11 +4662,15 @@
   }
 
   function bindTemporaryDragEvents(instance) {
+    const pointerId=instance.drag?.pointerId;
     const moveHandler = function moveHandler(event) {
+      if(pointerId!=null&&event.pointerId!==pointerId)return;
       moveDrag(instance, event);
     };
 
-    const endHandler = function endHandler() {
+    const endHandler = function endHandler(event) {
+      if(pointerId!=null&&event.pointerId!==pointerId)return;
+      window.removeEventListener("pointercancel",endHandler);
       window.removeEventListener(
         "pointermove",
         moveHandler
@@ -4682,8 +4692,9 @@
     window.addEventListener(
       "pointerup",
       endHandler,
-      { once: true }
+      false
     );
+    window.addEventListener("pointercancel",endHandler);
   }
 
   function moveDrag(instance, event) {
@@ -4691,6 +4702,10 @@
       return;
     }
 
+    if(instance.drag.mode==="move"&&!instance.drag.started){
+      if(Math.hypot(event.clientX-instance.drag.screenX,event.clientY-instance.drag.screenY)<8)return;
+      checkpoint(instance);instance.drag.started=true;
+    }
     const point = getWorldPoint(
       instance,
       event.clientX,
@@ -4761,8 +4776,9 @@
       return;
     }
 
+    const changed=instance.drag.mode!=="move"||instance.drag.started;
     instance.drag = null;
-
+    if(!changed)return;
     queueSave(instance);
     render(instance);
   }
@@ -6098,6 +6114,10 @@
   // 32. TOOL STATE
   // ==============================================================
 
+  function updateCanvasHint(instance){
+    const hint=queryRole(instance.root,"canvas-hint");if(!hint)return;
+    hint.textContent=instance.tool==="connect"?(instance.connectStart?"From "+instance.connectStart+" — select receiving equipment. Esc cancels.":"Select the equipment supplying the connection. Esc cancels."):"Drag blank space to move · Scroll to zoom · Click equipment for details";
+  }
   function setTool(instance, toolName) {
     if (!canEdit(instance)) {
       return;
@@ -6105,6 +6125,7 @@
 
     instance.tool = toolName;
     instance.connectStart = null;
+    updateCanvasHint(instance);
 
     queryAll(
       instance.root,
@@ -6260,6 +6281,7 @@
       return;
     }
 
+    if(event.defaultPrevented||document.activeElement?.closest?.("input,select,textarea,[contenteditable=true],dialog"))return;
     const key = event.key.toLowerCase();
 
     if (
