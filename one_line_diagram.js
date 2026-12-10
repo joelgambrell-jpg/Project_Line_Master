@@ -5650,8 +5650,7 @@
 
     const onObject = event.target && event.target.closest &&
       event.target.closest(".node,.zone,.label-item,.connection,.port,.resize-handle,.bend-handle");
-    if (instance.touchPointers.size === 1 && (instance.mode === "view" ||
-        (instance.tool === "select" && !onObject))) {
+    if (instance.touchPointers.size === 1 && !onObject && (instance.mode === "view" || instance.tool === "select" || instance.tool === "connect")) {
       instance.pan = {
         startX: event.clientX,
         startY: event.clientY,
@@ -5667,6 +5666,10 @@
 
       /* Stop an equipment drag if a second finger changes the action
        * into navigation. The saved layout is not changed until drag end. */
+      if(instance.drag?.mode==="move"&&instance.drag.started){
+        for(const item of instance.drag.items){item.object.x=item.originalX;item.object.y=item.originalY;}
+        instance.history.pop();updateUndoRedoButtons(instance);render(instance);
+      }else if(instance.drag&&instance.drag.mode!=="move"){endDrag(instance);}
       instance.drag = null;
       instance.pan = null;
 
