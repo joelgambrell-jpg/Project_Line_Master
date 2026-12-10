@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout preview branch
         uses: actions/checkout@v4
@@ -22,7 +22,13 @@ jobs:
       - name: Install browser test runtime
         run: |
           npm install --prefix "$RUNNER_TEMP/nexus-test" playwright
-          "$RUNNER_TEMP/nexus-test/node_modules/.bin/playwright" install --with-deps chromium webkit
+          for attempt in 1 2 3; do
+            if "$RUNNER_TEMP/nexus-test/node_modules/.bin/playwright" install --with-deps chromium webkit; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          exit 1
       - name: Verify pop-out in Chromium and Safari engine at tablet and desktop sizes
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/nexus-test/node_modules/playwright
@@ -30,7 +36,8 @@ jobs:
       - name: Build static preview artifact
         run: |
           mkdir -p preview
-          cp -R ./*.html ./*.js ./*.css ./*.png preview/ 2>/dev/null || true
+          find . -maxdepth 1 -type f \( -name "*.html" -o -name "*.js" -o -name "*.css" -o -name "*.png" -o -name "*.svg" -o -name "*.ico" \) -exec cp {} preview/ \;
+          test -f preview/one_line_diagram.html
           cat > preview/PREVIEW_BUILD.txt <<EOF
           NEXUS One-Line development preview
           Branch: feature/layered-operations-ui
