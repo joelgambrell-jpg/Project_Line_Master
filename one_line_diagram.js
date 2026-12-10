@@ -739,7 +739,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.9</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.10</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -1137,6 +1137,7 @@
           <span data-role="trace-status" aria-live="polite"></span><button type="button" data-action="trace-clear" data-role="clear-active-trace" class="btn tool" hidden>Clear trace</button>
           <section class="c2-check-results" data-role="check-results" hidden aria-live="polite"></section>
         </div>
+        <div class="c2-connection-actions c2-connect-step" data-role="connect-step" hidden><strong data-role="connect-step-title"></strong><span data-role="connect-step-source"></span><button type="button" class="btn tool" data-action="change-source" hidden>Change source</button><span data-role="connect-step-message" aria-live="polite"></span></div>
         <div class="c2-connection-actions" data-role="equipment-actions" hidden><strong data-role="selected-equipment-name"></strong><button type="button" class="btn tool" data-action="selected-record">Equipment record</button><button type="button" class="btn tool" data-action="connect-selected">Connect from here</button><button type="button" class="btn tool" data-action="selected-source">Trace source</button><button type="button" class="btn tool" data-action="selected-loads">Trace loads</button><button type="button" class="btn tool" data-action="clear-selection">Done</button></div>
         <div class="c2-connection-actions" data-role="multi-actions" hidden><strong data-role="multi-count"></strong><button type="button" class="btn tool" data-action="align-left">Align left</button><button type="button" class="btn tool" data-action="align-top">Align top</button><button type="button" class="btn tool" data-action="distribute-horizontal">Space horizontally</button><button type="button" class="btn tool" data-action="distribute-vertical">Space vertically</button><button type="button" class="btn tool" data-action="toggle-lock">Lock selection</button><button type="button" class="btn tool" data-action="remove-multiple">Remove selected</button><button type="button" class="btn tool" data-action="finish-multiple">Done</button></div>
         <div class="c2-connection-actions" data-role="connection-actions" hidden><strong data-role="connection-name"></strong><button type="button" class="btn tool" data-action="adjust-route">Adjust route</button><button type="button" class="btn tool" data-action="reset-route">Automatic route</button><button type="button" class="btn tool" data-action="remove-connection">Remove connection</button><button type="button" class="btn tool" data-action="close-connection">Done</button></div>
@@ -1599,7 +1600,7 @@
 
     queryAll(root, "[data-tool]").forEach(function bindTool(button) {
       addListener(instance, button, "click", function handleToolClick() {
-        setTool(instance, button.dataset.tool);
+        setTool(instance, button.dataset.tool);render(instance);
       });
     });
 
@@ -1663,6 +1664,7 @@
     bindAction(instance,"finish-multiple",()=>{instance.multiSelect=false;instance.selection=[];render(instance);});
     bindAction(instance,"remove-multiple",()=>removeSelected(instance));
     bindAction(instance,"selected-record",()=>openSelectedEquipment(instance));
+    bindAction(instance,"change-source",()=>{instance.connectStart=null;instance.selection=[];instance.connectMessage="";render(instance);});
     bindAction(instance,"connect-selected",()=>{const n=instance.selection[0];if(n?.kind!=="node"||!canEdit(instance))return;setTool(instance,"connect");connectClick(instance,n.id);});
     bindAction(instance,"selected-source",()=>traceEquipment(instance,"upstream"));
     bindAction(instance,"selected-loads",()=>traceEquipment(instance,"downstream"));
@@ -2015,7 +2017,7 @@
             (instance.placementId && !event.target.closest(".node,.connection,.label-item,.resize-handle,.bend-handle,.port"))
           ) {
             if(instance.placementId){placeEquipmentAt(instance,instance.placementId,getWorldPoint(instance,event.clientX,event.clientY));return;}
-            if(instance.tool==="connect"&&instance.connectStart){showToast(instance,"Select receiving equipment or Cancel.");return;}
+            if(instance.tool==="connect"&&instance.connectStart){instance.connectMessage="Select a receiving equipment item, not empty space.";updateCanvasHint(instance);return;}
             if(instance.multiSelect)return;
             instance.selection = [];
             instance.connectStart = null;
@@ -3077,6 +3079,7 @@
           if (!placed) {
             setTool(instance,"select");instance.placementId=equipmentId;instance.selection=[];render(instance);return;
           }
+          if(instance.tool==="connect"){fitEquipmentInstance(instance,[equipmentId]);return;}
           setTool(instance,"select");
 
           instance.selection = [
@@ -3268,7 +3271,7 @@
 
         const group = createSvgElement("g", {
           class:
-            "node" +
+            "node" + (instance.tool==="connect"&&instance.connectStart===node.id?" c2-connection-source":"") +
             (
               isSelected(instance, "node", node.id)
                 ? " selected"
@@ -3291,7 +3294,7 @@
         drawNodeBody(group, node, equipment);
 
         if (canEdit(instance)) {
-          if(isSelected(instance,"node",node.id)&&instance.tool==="select"&&!instance.placementId)drawPorts(instance, group, node);
+          // A connection always starts through the named source action or Connect tool; automatic routing chooses ports.
 
           group.addEventListener(
             "pointerdown",
@@ -3849,7 +3852,7 @@
     const equipmentBar=queryRole(instance.root,"equipment-actions");
     if(equipmentBar){const n=instance.selection.length===1?instance.selection[0]:null;equipmentBar.hidden=!!instance.multiSelect||!canEdit(instance)||n?.kind!=="node"||instance.tool!=="select"||!!instance.placementId;if(!equipmentBar.hidden)queryRole(instance.root,"selected-equipment-name").textContent=n.id;}
     const bar=queryRole(instance.root,"connection-actions");if(!bar)return;
-    const c=selectedConnection(instance);bar.hidden=!c||instance.tool!=="select"||!!instance.placementId;
+    const c=selectedConnection(instance);bar.hidden=!c||!!instance.multiSelect||instance.tool!=="select"||!!instance.placementId;
     if(bar.hidden)return;
     queryRole(instance.root,"connection-name").textContent=c.from+" → "+c.to;
     queryAction(instance.root,"reset-route").disabled=!c.bends.length;
@@ -3875,8 +3878,10 @@
       return;
     }
 
+    if(instance.state.collapsed){instance.connectMessage="Expand phases before connecting equipment.";updateCanvasHint(instance);return;}
+    if(!instance.state.nodes.some(n=>n.id===equipmentId)||!getVisibleEquipmentIds(instance).has(String(equipmentId)))return;
     if (!instance.connectStart) {
-      instance.connectStart = equipmentId;
+      instance.connectStart = equipmentId;instance.connectMessage="";
 
       instance.selection = [
         {
@@ -3897,7 +3902,7 @@
     }
 
     if (instance.connectStart === equipmentId) {
-      showToast(instance,"Choose a different receiving equipment item.");
+      instance.connectMessage="Source and destination must be different.";updateCanvasHint(instance);showToast(instance,"Choose a different receiving equipment item.");
       return;
     }
 
@@ -3923,7 +3928,7 @@
       );
 
       // Keep the source selected so a different receiving item can be chosen.
-      updateCanvasHint(instance);
+      instance.connectMessage="Already connected. Choose another destination.";updateCanvasHint(instance);
       return;
     }
 
@@ -3934,7 +3939,7 @@
     instance.connectStart=null;
     instance.selection=[{kind:"connection",id:connection.id}];
     queueSave(instance);setTool(instance,"select");render(instance);
-    showToast(instance,"Connected "+connection.from+" to "+connection.to+".");
+    showToast(instance,"Connected "+connection.from+" to "+connection.to+". Undo to reverse.");
   }
 
   // ==============================================================
@@ -6026,6 +6031,7 @@
     const id=result.value||(result.options.length===2?result.options[1].value:"");
     if(!id){result.focus();showToast(instance,"Choose an equipment match or enter its exact ID.");return;}
     if(instance.state.collapsed){showToast(instance,"Expand phases before finding individual equipment.");return;}
+    if(canEdit(instance)&&instance.tool==="connect"){fitEquipmentInstance(instance,[id]);instance.connectMessage="Located "+id+". Tap equipment to "+(instance.connectStart?"complete the connection.":"select the source.");updateCanvasHint(instance);return;}
     if(canEdit(instance))setTool(instance,"select");
     instance.selection=[{kind:"node",id}];
     render(instance);fitEquipmentInstance(instance,[id]);
@@ -6077,6 +6083,7 @@
   }
   function updateCanvasHint(instance){
     const hint=queryRole(instance.root,"canvas-hint");if(!hint)return;
+    const step=queryRole(instance.root,"connect-step");if(step){step.hidden=instance.tool!=="connect";if(!step.hidden){queryRole(instance.root,"connect-step-title").textContent=instance.connectStart?"2. Select receiving equipment":"1. Select supplying equipment";queryRole(instance.root,"connect-step-source").textContent=instance.connectStart?"From "+instance.connectStart+" → Choose destination":"Choose an equipment item on the drawing";queryRole(instance.root,"connect-step-message").textContent=instance.connectMessage||"";queryAction(instance.root,"change-source").hidden=!instance.connectStart;}}
     const cancel=queryAction(instance.root,"cancel-placement");if(cancel)cancel.hidden=!instance.placementId&&instance.tool!=="connect";
     instance.elements.viewport?.classList.toggle("c2-placement-mode",!!instance.placementId);
     if(instance.multiSelect&&instance.tool==="select"&&!instance.placementId){hint.textContent="Tap or click items to add or remove them from selection. Choose Done when finished.";return;}
@@ -6091,7 +6098,7 @@
     instance.tool = toolName;
     if(toolName!=="select")instance.multiSelect=false;
     instance.placementId=null;
-    instance.connectStart = null;
+    instance.connectStart = null;instance.connectMessage="";
     updateCanvasHint(instance);
     updateConnectionActions(instance);
 
