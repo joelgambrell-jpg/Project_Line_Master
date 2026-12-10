@@ -732,7 +732,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace</h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.2</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -3792,6 +3792,8 @@
     const b={x:toNode.x+toNode.w/2,y:toNode.y+toNode.h/2};
     if(bends.length)return [a,...bends,b];
     const obstacles=allNodes.filter(n=>n!==fromNode&&n!==toNode).map(n=>({l:n.x-12,r:n.x+n.w+12,t:n.y-12,b:n.y+n.h+12}));
+    // Fast path for a clear straight connection; preserve obstacle checks.
+    if(a.x===b.x||a.y===b.y){const blocked=obstacles.some(r=>a.x===b.x?a.x>r.l&&a.x<r.r&&Math.max(a.y,b.y)>r.t&&Math.min(a.y,b.y)<r.b:a.y>r.t&&a.y<r.b&&Math.max(a.x,b.x)>r.l&&Math.min(a.x,b.x)<r.r);if(!blocked)return [a,b];}
     const xs=[(a.x+b.x)/2,a.x,b.x],ys=[(a.y+b.y)/2,a.y,b.y];
     // Only nearby obstacles contribute candidate channels, keeping search bounded.
     for(const r of obstacles){if(r.r>=Math.min(a.x,b.x)-80&&r.l<=Math.max(a.x,b.x)+80&&r.b>=Math.min(a.y,b.y)-80&&r.t<=Math.max(a.y,b.y)+80){xs.push(r.l-8,r.r+8);ys.push(r.t-8,r.b+8);}}
