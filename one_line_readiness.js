@@ -53,6 +53,7 @@
       item && item.progress
     ];
     for (const value of candidates) {
+      if(value===null||value===undefined||value==="")continue;
       const number = Number(value);
       if (Number.isFinite(number)) return Math.max(0, Math.min(100, number));
     }
@@ -228,7 +229,7 @@
     const idElement = group.querySelector(".id");
     const id = idElement ? String(idElement.textContent || "").trim() : "";
     const equipment = state.equipmentById.get(id);
-    const energized = Boolean(loadEnergized(state.context)[id]);
+    const energized = Boolean(state.energizedRecords[id]);
     return { id, equipment, readiness: readinessFor(getPercent(equipment), energized) };
   }
 
@@ -243,61 +244,23 @@
     });
   }
 
-  function nearestNodeId(point, nodeGeometry) {
-    let winner = "";
-    let distance = Infinity;
-    nodeGeometry.forEach(function compare(node) {
-      const dx = point.x - node.x;
-      const dy = point.y - node.y;
-      const current = Math.sqrt(dx * dx + dy * dy);
-      if (current < distance) {
-        distance = current;
-        winner = node.id;
-      }
-    });
-    return winner;
-  }
-
   function decorateConnections(state) {
-    const nodes = Array.from(state.root.querySelectorAll(".node")).map(function mapNode(group) {
-      const info = nodeInfo(group, state);
-      const matrix = group.transform && group.transform.baseVal && group.transform.baseVal.consolidate();
-      const bbox = group.getBBox();
-      const tx = matrix ? matrix.matrix.e : 0;
-      const ty = matrix ? matrix.matrix.f : 0;
-      return { id: info.id, readiness: info.readiness, x: tx + bbox.x + bbox.width / 2, y: ty + bbox.y + bbox.height / 2 };
-    });
-
-    state.root.querySelectorAll(".connection").forEach(function decorateConnection(path) {
-      try {
-        const length = path.getTotalLength();
-        const start = path.getPointAtLength(0);
-        const end = path.getPointAtLength(length);
-        const fromId = nearestNodeId(start, nodes);
-        const toId = nearestNodeId(end, nodes);
-        const from = nodes.find(function findNode(node) { return node.id === fromId; });
-        const to = nodes.find(function findNode(node) { return node.id === toId; });
-        if (!from || !to) return;
-
-        let readiness;
-        if (from.readiness.key === "red" && to.readiness.key === "red") {
-          readiness = from.readiness;
-        } else {
-          const candidates = [from.readiness, to.readiness].filter(function notRed(item) { return item.key !== "red"; });
-          readiness = candidates.sort(function byRank(a, b) { return a.rank - b.rank; })[0] || readinessFor(0, false);
-        }
-        path.dataset.fromEquipmentId = fromId;
-        path.dataset.toEquipmentId = toId;
-        path.dataset.readiness = readiness.key;
-        path.style.setProperty("--nx-readiness-color", readiness.color);
-      } catch (error) {
-        // A partially rendered SVG may not expose path geometry yet.
-      }
-    });
+    const nodes=new Map();
+    for(const group of state.root.querySelectorAll(".node")){const info=nodeInfo(group,state);nodes.set(info.id,info);}
+    for(const path of state.root.querySelectorAll(".connection")){
+      const from=nodes.get(path.dataset.fromEquipmentId),to=nodes.get(path.dataset.toEquipmentId);
+      if(!from||!to)continue;
+      const candidates=[from.readiness,to.readiness].filter(item=>item.key!=="red").sort((a,b)=>a.rank-b.rank);
+      const readiness=candidates[0]||from.readiness;
+      path.dataset.readiness=readiness.key;
+      path.style.setProperty("--nx-readiness-color",readiness.color);
+    }
   }
 
   function decorate(state) {
     if (!state.root.isConnected) return;
+    const current=state.controller?.getContext?.();if(current)state.context=current;
+    state.energizedRecords=loadEnergized(state.context);
     decorateNodes(state);
     if (state.field) decorateConnections(state);
     updateEngineerPanel(state);
@@ -316,7 +279,9 @@
       field: isFieldPresentation(options),
       equipmentById: new Map(),
       observer: null,
-      engineerPanel: null
+      engineerPanel: null,
+      energizedRecords: {},
+      frameQueued:false
     };
 
     (options.equipment || []).forEach(function addEquipment(item) {
@@ -328,6 +293,8 @@
     if (state.field) addLegend(root);
     if (options.mode === "edit") addEngineerPanel(state);
 
+    const originalSetContext=controller?.setContext;
+    if(typeof originalSetContext==="function")controller.setContext=function(options){const result=originalSetContext.call(controller,options);state.context=controller.getEquipmentRecord("").context;state.equipmentById=new Map(controller.getEquipment().map(item=>[getEquipmentId(item),item]));decorate(state);return result;};
     const originalSetEquipment = controller && controller.setEquipment;
     if (controller && typeof originalSetEquipment === "function") {
       controller.setEquipment = function setReadinessEquipment(equipment) {
@@ -341,13 +308,14 @@
       };
     }
 
-    state.observer = new MutationObserver(function handleDiagramMutation() {
-      window.requestAnimationFrame(function afterMutation() { decorate(state); });
+    state.observer = new MutationObserver(function handleDiagramMutation(records) {
+      if(state.frameQueued||!records.some(r=>r.target.closest?.('[data-role="nodes-layer"],[data-role="connections-layer"]')))return;
+      state.frameQueued=true;window.requestAnimationFrame(()=>{state.frameQueued=false;decorate(state);});
     });
-    state.observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "transform"] });
+    state.observer.observe(root, { childList: true, subtree: true });
 
     window.addEventListener("storage", function handleEnergizedStorage(event) {
-      if (event.key === storageKey(context)) decorate(state);
+      if (event.key === storageKey(state.context)) decorate(state);
     });
     window.addEventListener("nexus-one-line-energized-change", function handleEnergizedChange() { decorate(state); });
 
