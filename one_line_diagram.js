@@ -1176,6 +1176,7 @@
           <span data-role="trace-status" aria-live="polite"></span>
           <section class="c2-check-results" data-role="check-results" hidden aria-live="polite"></section>
         </div>
+        <div class="c2-connection-actions" data-role="equipment-actions" hidden><strong data-role="selected-equipment-name"></strong><button type="button" class="btn tool" data-action="selected-record">Equipment record</button><button type="button" class="btn tool" data-action="connect-selected">Connect from here</button><button type="button" class="btn tool" data-action="selected-source">Trace source</button><button type="button" class="btn tool" data-action="selected-loads">Trace loads</button><button type="button" class="btn tool" data-action="clear-selection">Done</button></div>
         <div class="c2-connection-actions" data-role="connection-actions" hidden><strong data-role="connection-name"></strong><button type="button" class="btn tool" data-action="adjust-route">Adjust route</button><button type="button" class="btn tool" data-action="reset-route">Automatic route</button><button type="button" class="btn tool" data-action="remove-connection">Remove connection</button><button type="button" class="btn tool" data-action="close-connection">Done</button></div>
         <div
           class="canvas-viewport"
@@ -1698,6 +1699,11 @@
     if (quickResult) addListener(instance, quickResult, "change", () => { if(quickResult.value) quickFind(instance); });
     bindAction(instance,"toggle-properties",()=>{instance.propertiesHidden=!instance.propertiesHidden;const w=instance.elements.workspace;if(w)w.classList.toggle("c2-details-hidden",instance.propertiesHidden);const b=queryAction(root,"toggle-properties");if(b){b.textContent=instance.propertiesHidden?"Show map & properties":"Hide map & properties";b.setAttribute("aria-expanded",String(!instance.propertiesHidden));}requestAnimationFrame(()=>applyTransform(instance));});
     bindAction(instance,"cancel-placement",()=>{setTool(instance,"select");instance.selection=[];render(instance);});
+    bindAction(instance,"selected-record",()=>openSelectedEquipment(instance));
+    bindAction(instance,"connect-selected",()=>{const n=instance.selection[0];if(n?.kind!=="node"||!canEdit(instance))return;setTool(instance,"connect");connectClick(instance,n.id);});
+    bindAction(instance,"selected-source",()=>traceEquipment(instance,"upstream"));
+    bindAction(instance,"selected-loads",()=>traceEquipment(instance,"downstream"));
+    bindAction(instance,"clear-selection",()=>{instance.selection=[];instance.trace=null;render(instance);});
     bindAction(instance,"adjust-route",()=>adjustSelectedRoute(instance));
     bindAction(instance,"reset-route",()=>resetSelectedRoute(instance));
     bindAction(instance,"remove-connection",()=>{const c=selectedConnection(instance);if(c&&window.confirm("Remove connection from "+c.from+" to "+c.to+"? Equipment will remain.")){removeSelected(instance);showToast(instance,"Connection removed. Undo to restore.");}});
@@ -3085,7 +3091,7 @@
         "click",
         function handlePoolItemClick() {
           if (!placed) {
-            setTool(instance,"select");instance.placementId=equipmentId;updateCanvasHint(instance);renderPool(instance);return;
+            setTool(instance,"select");instance.placementId=equipmentId;instance.selection=[];render(instance);return;
           }
           setTool(instance,"select");
 
@@ -3305,7 +3311,7 @@
         drawNodeBody(group, node, equipment);
 
         if (canEdit(instance)) {
-          drawPorts(instance, group, node);
+          if(isSelected(instance,"node",node.id)&&instance.tool==="select"&&!instance.placementId)drawPorts(instance, group, node);
 
           group.addEventListener(
             "pointerdown",
@@ -3346,7 +3352,7 @@
               event
             );
             const isTap = !equipmentPointer || Math.hypot(event.clientX-equipmentPointer.x,event.clientY-equipmentPointer.y) < 8;
-            if (!event.shiftKey && !event.ctrlKey && !event.metaKey && isTap) {
+            if (!canEdit(instance) && !event.shiftKey && !event.ctrlKey && !event.metaKey && isTap) {
               showEquipmentDetails(instance, node.id);
             }
           }
@@ -3672,6 +3678,7 @@
 
           setTool(instance, "connect");
           instance.connectStart = node.id;
+          updateCanvasHint(instance);
 
           showToast(
             instance,
@@ -3858,6 +3865,8 @@
     return canEdit(instance)&&sel?.kind==="connection"?getSelectedObject(instance,sel):null;
   }
   function updateConnectionActions(instance){
+    const equipmentBar=queryRole(instance.root,"equipment-actions");
+    if(equipmentBar){const n=instance.selection.length===1?instance.selection[0]:null;equipmentBar.hidden=!canEdit(instance)||n?.kind!=="node"||instance.tool!=="select"||!!instance.placementId;if(!equipmentBar.hidden)queryRole(instance.root,"selected-equipment-name").textContent=n.id;}
     const bar=queryRole(instance.root,"connection-actions");if(!bar)return;
     const c=selectedConnection(instance);bar.hidden=!c||instance.tool!=="select"||!!instance.placementId;
     if(bar.hidden)return;
@@ -6143,7 +6152,7 @@
     const cancel=queryAction(instance.root,"cancel-placement");if(cancel)cancel.hidden=!instance.placementId&&instance.tool!=="connect";
     instance.elements.viewport?.classList.toggle("c2-placement-mode",!!instance.placementId);
     if(instance.placementId){hint.textContent="Place "+instance.placementId+" — click or tap empty drawing space.";return;}
-    hint.textContent=instance.tool==="connect"?(instance.connectStart?"From "+instance.connectStart+" — select receiving equipment. Esc cancels.":"Select the equipment supplying the connection. Esc cancels."):"Drag blank space to move · Scroll to zoom · Click equipment for details";
+    hint.textContent=instance.tool==="connect"?(instance.connectStart?"From "+instance.connectStart+" — select receiving equipment. Esc cancels.":"Select the equipment supplying the connection. Esc cancels."):"Select equipment for actions · Drag to move · Scroll to zoom";
   }
   function setTool(instance, toolName) {
     if (!canEdit(instance)) {
