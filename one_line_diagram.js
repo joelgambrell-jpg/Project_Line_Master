@@ -739,7 +739,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.7</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.8</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -1306,11 +1306,12 @@
             class="property-form hidden"
             data-role="property-form"
           >
-            <label>
-              Name
-
+            <div data-role="equipment-readout" class="readout"></div>
+            <label data-role="name-row">
+              Display name
               <input data-role="property-name" />
             </label>
+            <details data-role="advanced-properties" class="c2-advanced-properties"><summary>Drawing appearance</summary>
 
             <label data-role="shape-row">
               Shape
@@ -1358,6 +1359,7 @@
               </label>
             </div>
 
+            </details>
             <label
               class="checkbox"
               data-role="arrow-row"
@@ -1379,13 +1381,8 @@
                 type="checkbox"
               />
 
-              Lock position
+              Lock drawing position
             </label>
-
-            <div
-              class="readout"
-              data-role="equipment-readout"
-            ></div>
 
             <button
               type="button"
@@ -2302,7 +2299,7 @@
     if(instance.drag)cancelDrag(instance);
     if(!flushPendingLocalSave(instance)){if(instance.elements.diagramSelect)instance.elements.diagramSelect.value=instance.diagramId;return false;}
     instance.trace = null;
-    instance.placementId=null;
+    instance.placementId=null;instance.multiSelect=false;setTool(instance,"select");
     instance.diagramId = diagramId || "overall";
 
     const savedLayout = storageLoad(instance);
@@ -4227,7 +4224,7 @@
         ? instance.selection[0]
         : null;
 
-    const contextPanel=queryRole(instance.root,"context-properties");if(contextPanel)contextPanel.hidden=!selected;
+    const contextPanel=queryRole(instance.root,"context-properties");if(contextPanel)contextPanel.hidden=!selected||!!instance.multiSelect||instance.tool!=="select"||!!instance.placementId;
     const heading=queryRole(instance.root,"property-title");if(heading&&selected)heading.textContent=({node:"Equipment properties",connection:"Connection properties",zone:"Zone properties",label:"Label properties"})[selected.kind]||"Properties";
     elements.emptyProperties.classList.toggle(
       "hidden",
@@ -4253,6 +4250,9 @@
       return;
     }
 
+    const advanced=queryRole(instance.root,"advanced-properties");
+    if(advanced){advanced.hidden=!["node","zone"].includes(selected.kind);const key=selected.kind+":"+selected.id;if(advanced.dataset.selection!==key){advanced.open=false;advanced.dataset.selection=key;}}
+    const nameRow=queryRole(instance.root,"name-row");if(nameRow)nameRow.hidden=!["zone","label"].includes(selected.kind);
     toggleHidden(
       elements.shapeRow,
       selected.kind !== "node"
@@ -4338,7 +4338,7 @@
         );
 
         const type = document.createElement("b");
-        type.textContent = getEquipmentType(equipment);
+        type.textContent = object.id+" · "+getEquipmentType(equipment);
 
         const phase = getEquipmentPhase(equipment);
         const percent = getCompletionPercent(equipment);
@@ -4370,7 +4370,7 @@
 
         elements.equipmentReadout.appendChild(
           document.createTextNode(
-            "Completion: " +
+            "Recorded completion: " +
               (
                 percent === null
                   ? "No data"
@@ -4379,18 +4379,10 @@
           )
         );
 
-        elements.equipmentReadout.appendChild(
-          document.createElement("br")
-        );
-
-        elements.equipmentReadout.appendChild(
-          document.createTextNode(
-            "Position: " +
-              Math.round(object.x) +
-              ", " +
-              Math.round(object.y)
-          )
-        );
+      } else if(selected.kind==="connection"){
+        elements.equipmentReadout.textContent=object.from+" → "+object.to;
+      } else {
+        elements.equipmentReadout.textContent=selected.kind==="zone"?"Drawing zone":"Drawing label";
       }
     }
   }
