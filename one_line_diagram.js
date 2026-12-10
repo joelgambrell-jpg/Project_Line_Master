@@ -1171,9 +1171,9 @@
           <input type="search" data-role="quick-search" placeholder="Find equipment by ID or type" aria-label="Find equipment">
           <select data-role="quick-result" aria-label="Choose equipment"><option value="">Choose equipment</option></select>
           <button type="button" data-action="quick-find" class="btn tool">Find</button><button type="button" data-action="quick-clear" class="btn tool" hidden>Clear search</button><span data-role="quick-match-count" aria-live="polite"></span>
-          <details class="c2-trace-menu"><summary class="btn tool">Trace connections</summary><div class="c2-trace-options"><button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Toward source</button><button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Toward loads</button><button type="button" data-action="trace-clear" class="btn tool">Clear trace</button></div></details>
+          <details class="c2-trace-menu" data-role="trace-menu"${viewMode ? "" : " hidden"}><summary class="btn tool">Trace connections</summary><div class="c2-trace-options"><button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Toward source</button><button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Toward loads</button><button type="button" data-action="trace-clear" class="btn tool">Clear trace</button></div></details>
           <button type="button" data-action="check-diagram" class="btn tool">Check diagram</button>
-          <span data-role="trace-status" aria-live="polite"></span>
+          <span data-role="trace-status" aria-live="polite"></span><button type="button" data-action="trace-clear" data-role="clear-active-trace" class="btn tool" hidden>Clear trace</button>
           <section class="c2-check-results" data-role="check-results" hidden aria-live="polite"></section>
         </div>
         <div class="c2-connection-actions" data-role="equipment-actions" hidden><strong data-role="selected-equipment-name"></strong><button type="button" class="btn tool" data-action="selected-record">Equipment record</button><button type="button" class="btn tool" data-action="connect-selected">Connect from here</button><button type="button" class="btn tool" data-action="selected-source">Trace source</button><button type="button" class="btn tool" data-action="selected-loads">Trace loads</button><button type="button" class="btn tool" data-action="clear-selection">Done</button></div>
@@ -4315,10 +4315,8 @@
       ].includes(selected.kind)
     );
 
-    toggleHidden(
-      elements.openEquipmentButton,
-      selected.kind !== "node"
-    );
+    // Equipment records are opened from the contextual action bar.
+    toggleHidden(elements.openEquipmentButton,true);
 
     if (elements.propertyName) {
       elements.propertyName.disabled =
@@ -4359,10 +4357,10 @@
     }
 
     if (elements.removeButton) {
-      elements.removeButton.textContent =
-        selected.kind === "node"
-          ? "Return to Equipment Pool"
-          : "Delete " + selected.kind;
+      elements.removeButton.textContent = selected.kind==="node"?"Return equipment to list":"Remove "+selected.kind;
+      elements.removeButton.disabled=Boolean(object.locked);
+      elements.removeButton.title=object.locked?"Unlock this item before removing it":"";
+      toggleHidden(elements.removeButton,selected.kind==="connection");
     }
 
     if (elements.equipmentReadout) {
@@ -4448,7 +4446,7 @@
       return;
     }
 
-    checkpoint(instance);
+    const before=clone(object);
 
     if (selected.kind === "node") {
       object.shape =
@@ -4497,6 +4495,8 @@
         elements.propertyArrow.checked;
     }
 
+    if(JSON.stringify(before)===JSON.stringify(object))return;
+    const after=clone(object);Object.assign(object,before);checkpoint(instance);Object.assign(object,after);
     queueSave(instance);
     render(instance);
   }
@@ -6076,6 +6076,7 @@
     for(const el of queryAll(instance.root,"[data-equipment-id]")){el.classList.toggle("c2-trace-node",!!t&&t.nodes.has(el.dataset.equipmentId));el.classList.toggle("c2-trace-dim",!!t&&!t.nodes.has(el.dataset.equipmentId));el.classList.toggle("c2-trace-origin",!!t&&t.id===el.dataset.equipmentId);}
     for(const el of queryAll(instance.root,"[data-connection-id]")){el.classList.toggle("c2-trace-edge",!!t&&t.edges.has(el.dataset.connectionId));el.classList.toggle("c2-trace-dim",!!t&&!t.edges.has(el.dataset.connectionId));}
     const status=queryRole(instance.root,"trace-status");if(status)status.textContent=t?`${t.id}: ${t.nodes.size-1} ${t.direction==="upstream"?"toward source":"toward loads"} · modeled connections only`:"";
+    const clear=queryRole(instance.root,"clear-active-trace");if(clear)clear.hidden=!t;
   }
   function updateMiniViewport(instance){
     const b=instance.miniBounds,m=instance.elements.miniMap,r=m?.querySelector(".c2-mini-viewport"),svg=instance.elements.svg;
@@ -6094,8 +6095,9 @@
 
   function updateContextTools(instance){
     if(!canEdit(instance))return;
-    const movable=instance.selection.filter(x=>["node","zone","label"].includes(x.kind));
-    for(const name of ["align-left","align-top","distribute-horizontal","distribute-vertical","toggle-lock"]){const btn=queryAction(instance.root,name);if(btn)btn.disabled=movable.length<(name==="toggle-lock"?1:name.startsWith("distribute")?3:2);}
+    const movable=instance.selection.filter(x=>["node","zone","label"].includes(x.kind)&&!getSelectedObject(instance,x)?.locked);
+    const lockable=instance.selection.filter(x=>["node","zone","label"].includes(x.kind));
+    for(const name of ["align-left","align-top","distribute-horizontal","distribute-vertical","toggle-lock"]){const btn=queryAction(instance.root,name);if(btn)btn.disabled=name==="toggle-lock"?lockable.length<1:movable.length<(name.startsWith("distribute")?3:2);}
   }
   function updateCanvasHint(instance){
     const hint=queryRole(instance.root,"canvas-hint");if(!hint)return;
