@@ -1036,3 +1036,5 @@ body.one-line-standalone-page .workspace:not(.c2-details-hidden) .properties{dis
 .c2-connect-step{border-left:3px solid #2563eb}.c2-connect-step [data-role="connect-step-message"]{font-weight:600}.nexus-one-line .node.c2-connection-source .body{stroke:#2563eb!important;stroke-width:4!important;stroke-dasharray:7 3}.nexus-one-line .c2-connect-step [hidden]{display:none!important}
 
 .c2-save-warning{background:#fff1f0;color:#8b1c14;border-bottom:1px solid #eab3ae;padding:8px 14px;font-size:13px}.c2-save-warning[hidden]{display:none!important}
+
+.c2-view-only{font-size:11px;opacity:.75}.c2-view-guidance{padding:6px 12px;font-size:12px;line-height:1.35}.c2-view-guidance[hidden],.nexus-one-line [data-role="viewer-actions"][hidden]{display:none!important}.nexus-one-line[data-mode="view"] [data-role="viewer-actions"] button{min-height:38px}
