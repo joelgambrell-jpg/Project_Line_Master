@@ -499,7 +499,7 @@
     /**
      * Prevent duplicate component instances inside one host.
      */
-    unmount(root);
+    if(unmount(root)===false)throw new Error("Save the current drawing before replacing the workspace.");
 
     instanceSequence += 1;
 
@@ -740,7 +740,7 @@
           </div>
 
           <div class="title-block">
-            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-10.11</small></h1>
+            <h1>One-Line Workspace <small style="font-size:11px;font-weight:400;color:#b9c3cf">Beta · 2026-12-11.12</small></h1>
             <p data-role="diagram-subtitle">
               Building ${escapeHtml(instance.buildingId)} • Overall
             </p>
@@ -954,7 +954,7 @@
         <section class="one-line-view-shell">
           <div class="one-line-view-toolbar">
             <div class="one-line-view-title">
-              <strong>One-Line Diagram</strong>
+              <strong>Field Viewer</strong><span class="c2-view-only">Read-only drawing</span>
 
               <span data-role="diagram-subtitle">
                 Building ${escapeHtml(instance.buildingId)} • Overall
@@ -1134,11 +1134,12 @@
           <input type="search" data-role="quick-search" placeholder="Find equipment by ID or type" aria-label="Find equipment">
           <select data-role="quick-result" aria-label="Choose equipment"><option value="">Choose equipment</option></select>
           <button type="button" data-action="quick-find" class="btn tool">Find</button><button type="button" data-action="quick-clear" class="btn tool" hidden>Clear search</button><span data-role="quick-match-count" aria-live="polite"></span>
-          <details class="c2-trace-menu" data-role="trace-menu"${viewMode ? "" : " hidden"}><summary class="btn tool">Trace connections</summary><div class="c2-trace-options"><button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Toward source</button><button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Toward loads</button><button type="button" data-action="trace-clear" class="btn tool">Clear trace</button></div></details>
-          <button type="button" data-action="check-diagram" class="btn tool">Check diagram</button>
+          <details class="c2-trace-menu" data-role="trace-menu" hidden><summary class="btn tool">Trace connections</summary><div class="c2-trace-options"><button type="button" data-action="trace-up" class="btn tool" title="Highlight modeled upstream connections">Toward source</button><button type="button" data-action="trace-down" class="btn tool" title="Highlight modeled downstream connections">Toward loads</button><button type="button" data-action="trace-clear" class="btn tool">Clear trace</button></div></details>
+          ${viewMode?"":'<button type="button" data-action="check-diagram" class="btn tool">Check diagram</button>'}
           <span data-role="trace-status" aria-live="polite"></span><button type="button" data-action="trace-clear" data-role="clear-active-trace" class="btn tool" hidden>Clear trace</button>
           <section class="c2-check-results" data-role="check-results" hidden aria-live="polite"></section>
         </div>
+        ${viewMode?`<div class="c2-view-guidance" data-role="viewer-guidance">Tap equipment to inspect its record. Drag to pan · Pinch or scroll to zoom.</div><div class="c2-connection-actions" data-role="viewer-actions" hidden><strong data-role="viewer-selected-name"></strong><button type="button" class="btn tool" data-action="viewer-record">Equipment record</button><button type="button" class="btn tool" data-action="viewer-source">Trace toward source</button><button type="button" class="btn tool" data-action="viewer-loads">Trace toward loads</button><button type="button" class="btn tool" data-action="viewer-done">Done</button></div>`:""}
         <div class="c2-connection-actions c2-connect-step" data-role="connect-step" hidden><strong data-role="connect-step-title"></strong><span data-role="connect-step-source"></span><button type="button" class="btn tool" data-action="change-source" hidden>Change source</button><span data-role="connect-step-message" aria-live="polite"></span></div>
         <div class="c2-connection-actions" data-role="equipment-actions" hidden><strong data-role="selected-equipment-name"></strong><button type="button" class="btn tool" data-action="selected-record">Equipment record</button><button type="button" class="btn tool" data-action="connect-selected">Connect from here</button><button type="button" class="btn tool" data-action="selected-source">Trace source</button><button type="button" class="btn tool" data-action="selected-loads">Trace loads</button><button type="button" class="btn tool" data-action="clear-selection">Done</button></div>
         <div class="c2-connection-actions" data-role="multi-actions" hidden><strong data-role="multi-count"></strong><button type="button" class="btn tool" data-action="align-left">Align left</button><button type="button" class="btn tool" data-action="align-top">Align top</button><button type="button" class="btn tool" data-action="distribute-horizontal">Space horizontally</button><button type="button" class="btn tool" data-action="distribute-vertical">Space vertically</button><button type="button" class="btn tool" data-action="toggle-lock">Lock selection</button><button type="button" class="btn tool" data-action="remove-multiple">Remove selected</button><button type="button" class="btn tool" data-action="finish-multiple">Done</button></div>
@@ -1668,6 +1669,10 @@
     bindAction(instance,"selected-record",()=>openSelectedEquipment(instance));
     bindAction(instance,"change-source",()=>{instance.connectStart=null;instance.selection=[];instance.connectMessage="";render(instance);});
     bindAction(instance,"connect-selected",()=>{const n=instance.selection[0];if(n?.kind!=="node"||!canEdit(instance))return;setTool(instance,"connect");connectClick(instance,n.id);});
+    bindAction(instance,"viewer-record",()=>openSelectedEquipment(instance));
+    bindAction(instance,"viewer-source",()=>traceEquipment(instance,"upstream"));
+    bindAction(instance,"viewer-loads",()=>traceEquipment(instance,"downstream"));
+    bindAction(instance,"viewer-done",()=>{instance.selection=[];instance.trace=null;render(instance);});
     bindAction(instance,"selected-source",()=>traceEquipment(instance,"upstream"));
     bindAction(instance,"selected-loads",()=>traceEquipment(instance,"downstream"));
     bindAction(instance,"clear-selection",()=>{instance.selection=[];instance.trace=null;render(instance);});
@@ -2281,17 +2286,23 @@
       return;
     }
 
-    instance.state = normalizeLayout(layout);
-    instance.selection = [];
-    instance.connectStart = null;
-
+    const next=normalizeLayout(layout);
+    if(JSON.stringify(next)===JSON.stringify(instance.state))return;
+    const viewer=instance.mode==="view";
+    const previous=instance.selection.filter(x=>x.kind==="node");
+    const oldIds=new Set(instance.state.nodes.map(n=>n.id));
+    instance.state=next;
+    const ids=new Set(next.nodes.map(n=>n.id));
+    instance.selection=viewer?previous.filter(x=>ids.has(x.id)):[];
+    const oldTrace=instance.trace;instance.trace=null;instance.connectStart=null;
+    if(viewer&&oldTrace&&ids.has(oldTrace.id)&&instance.selection.some(x=>x.id===oldTrace.id))traceEquipment(instance,oldTrace.direction);
     render(instance);
 
     /*
      * Viewer screens should continually present the whole project
      * visual after a live layout update.
      */
-    if (instance.mode === "view") {
+    if (instance.mode === "view" && !oldIds.size) {
       requestAnimationFrame(function fitLiveDiagram() {
         fitDiagramInstance(instance);
       });
@@ -3829,6 +3840,7 @@
     return canEdit(instance)&&sel?.kind==="connection"?getSelectedObject(instance,sel):null;
   }
   function updateConnectionActions(instance){
+    const viewerBar=queryRole(instance.root,"viewer-actions");if(viewerBar){const n=instance.selection.length===1?instance.selection[0]:null;viewerBar.hidden=n?.kind!=="node";if(!viewerBar.hidden)queryRole(instance.root,"viewer-selected-name").textContent=n.id;const guidance=queryRole(instance.root,"viewer-guidance");if(guidance)guidance.hidden=!viewerBar.hidden;}
     const equipmentBar=queryRole(instance.root,"equipment-actions");
     if(equipmentBar){const n=instance.selection.length===1?instance.selection[0]:null;equipmentBar.hidden=!!instance.multiSelect||!canEdit(instance)||n?.kind!=="node"||instance.tool!=="select"||!!instance.placementId;if(!equipmentBar.hidden)queryRole(instance.root,"selected-equipment-name").textContent=n.id;}
     const bar=queryRole(instance.root,"connection-actions");if(!bar)return;
@@ -6010,10 +6022,10 @@
     if(!result)return;
     const id=result.value||(result.options.length===2?result.options[1].value:"");
     if(!id){result.focus();showToast(instance,"Choose an equipment match or enter its exact ID.");return;}
-    if(instance.state.collapsed){showToast(instance,"Expand phases before finding individual equipment.");return;}
+    if(instance.state.collapsed){if(!canEdit(instance)){instance.state.collapsed=false;}else{showToast(instance,"Expand phases before finding individual equipment.");return;}}
     if(canEdit(instance)&&instance.tool==="connect"){fitEquipmentInstance(instance,[id]);instance.connectMessage="Located "+id+". Tap equipment to "+(instance.connectStart?"complete the connection.":"select the source.");updateCanvasHint(instance);return;}
     if(canEdit(instance))setTool(instance,"select");
-    instance.selection=[{kind:"node",id}];
+    instance.trace=null;instance.selection=[{kind:"node",id}];
     render(instance);fitEquipmentInstance(instance,[id]);
     showToast(instance,"Located "+id+".");
   }
@@ -6033,7 +6045,7 @@
     const t=instance.trace;
     for(const el of queryAll(instance.root,"[data-equipment-id]")){el.classList.toggle("c2-trace-node",!!t&&t.nodes.has(el.dataset.equipmentId));el.classList.toggle("c2-trace-dim",!!t&&!t.nodes.has(el.dataset.equipmentId));el.classList.toggle("c2-trace-origin",!!t&&t.id===el.dataset.equipmentId);}
     for(const el of queryAll(instance.root,"[data-connection-id]")){el.classList.toggle("c2-trace-edge",!!t&&t.edges.has(el.dataset.connectionId));el.classList.toggle("c2-trace-dim",!!t&&!t.edges.has(el.dataset.connectionId));}
-    const status=queryRole(instance.root,"trace-status");if(status)status.textContent=t?`${t.id}: ${t.nodes.size-1} ${t.direction==="upstream"?"toward source":"toward loads"} · modeled connections only`:"";
+    const status=queryRole(instance.root,"trace-status");if(status)status.textContent=t?`${t.id}: ${t.nodes.size-1} ${t.direction==="upstream"?"toward source":"toward loads"} · modeled connections only, not verified electrical state`:"";
     const clear=queryRole(instance.root,"clear-active-trace");if(clear)clear.hidden=!t;
   }
   function updateMiniViewport(instance){
